@@ -1,6 +1,7 @@
 #!/bin/bash
 # Start-up check: builds ETS2LA, runs it for a short while and checks that it
-# stays up, finds the game and reports the overlay as unavailable.
+# stays up, finds the game and reports the overlay as unavailable. Also checks
+# that the build does not contain the address of ETS2LA's telemetry server.
 # Prints PASS or FAIL with the reason. The app window opens while this runs.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -10,6 +11,11 @@ LOG="$(mktemp -t ets2la-smoke)"
 # The app's own log file. The console output is coloured and wrapped at 80
 # columns, so the checks below read this one instead.
 APP_LOG="$HOME/Library/Application Support/ETS2LA/ets2la.log"
+# The modified macOS build must never report here. Watching the app's
+# connections cannot prove that: this server and the plugin server share the
+# same addresses. So we check the address is not compiled into the build at all.
+# (Overridable only to prove that the check can fail.)
+FORBIDDEN_HOST="${SMOKE_FORBIDDEN_HOST:-otel.ets2la.com}"
 
 if pgrep -x ETS2LA >/dev/null; then
     echo "FAIL: ETS2LA is already running, close it first"
@@ -18,6 +24,16 @@ fi
 
 if ! Mac/build.sh Debug > "$LOG.build" 2>&1; then
     echo "FAIL: build failed, see $LOG.build"
+    exit 1
+fi
+
+# .NET stores text as UTF-16, so look for the address in that form (and plain, to be safe).
+CONTAINING="$(NEEDLE="$FORBIDDEN_HOST" perl -MEncode -0777 -ne '
+    BEGIN { $wide = encode("UTF-16LE", $ENV{NEEDLE}); }
+    print "$ARGV\n" if index($_, $wide) >= 0 || index($_, $ENV{NEEDLE}) >= 0;
+' ETS2LA/bin/Debug/net10.0/ETS2LA*.dll)"
+if [ -n "$CONTAINING" ]; then
+    echo "FAIL: the build contains the address $FORBIDDEN_HOST in: $(echo "$CONTAINING" | xargs -n1 basename | tr '\n' ' ')"
     exit 1
 fi
 

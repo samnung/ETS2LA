@@ -47,8 +47,22 @@ public class Updater
         UpdateManager = CreateUpdateManager(GetSelectedSource().source);
     }
 
+    #if MACOS
+    private bool hasLoggedUpdatesDisabled = false;
+    #endif
+
     public UpdateInfo? CheckForUpdates()
     {
+        #if MACOS
+            // The macOS build is a local fork that's updated with git. ETS2LA's own
+            // releases are Windows and Linux builds, they must never be applied here.
+            if (!hasLoggedUpdatesDisabled)
+            {
+                Logger.Info(_("Updates are disabled on the macOS build. Update with git."));
+                hasLoggedUpdatesDisabled = true;
+            }
+            return null;
+        #else
         if (latestUpdateInfo != null && latestUpdateInfoChannel == settings.SelectedChannel)
         {
             Logger.Info(_("Update check skipped, using already cached result."));
@@ -68,6 +82,7 @@ public class Updater
             Logger.Error(_("Error while checking for updates: {0}", ex.Message));
             return null;
         }
+        #endif
     }
 
     public void DownloadUpdates(UpdateInfo updateInfo, Action<int>? progressCallback = null)
@@ -118,6 +133,9 @@ public class Updater
     {
         #if WINDOWS
         return "win-" + settings.SelectedChannel;
+        #elif MACOS
+        // Nobody publishes to this channel, so even a direct check finds nothing.
+        return "osx-" + settings.SelectedChannel;
         #else
         return "linux-" + settings.SelectedChannel;
         #endif

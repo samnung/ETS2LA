@@ -127,6 +127,10 @@ public class PluginApiClient
 
         var appVersion = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "0.0.0";
         OperatingSystem currentOS = Environment.OSVersion.Platform != PlatformID.Unix ? OperatingSystem.Windows : OperatingSystem.Linux;
+        #if MACOS
+            // macOS also reports as Unix, but the plugin catalogue lists it separately.
+            currentOS = OperatingSystem.MacOS;
+        #endif
         var latestVersion = plugin.GetLatestCompatibleVersion(appVersion, currentOS);
 
         if (latestVersion == null || string.IsNullOrEmpty(latestVersion.Version))
@@ -149,6 +153,10 @@ public class PluginApiClient
 
         var appVersion = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "0.0.0";
         OperatingSystem currentOS = Environment.OSVersion.Platform != PlatformID.Unix ? OperatingSystem.Windows : OperatingSystem.Linux;
+        #if MACOS
+            // macOS also reports as Unix, but the plugin catalogue lists it separately.
+            currentOS = OperatingSystem.MacOS;
+        #endif
 
         NetworkPluginVersion targetVersion;
         if (string.IsNullOrEmpty(version))
