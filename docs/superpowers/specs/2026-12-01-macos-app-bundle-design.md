@@ -32,9 +32,9 @@ terminal", and, asked what else felt un-Mac-like: "also window".
 
 1. `ETS2LA.app` in `/Applications`, started from Finder, Dock or Spotlight,
    with no terminal and no dependency on the owner's shell environment.
-2. macOS lists **ETS2LA** itself under Accessibility, Input Monitoring and
-   App Management. Permissions granted once stay granted when the app is
-   rebuilt.
+2. macOS asks for and lists permissions under **ETS2LA** itself: the
+   keyboard permissions it actually needs (see Permissions) and App
+   Management. Permissions granted once stay granted when the app is rebuilt.
 3. A standard Mac window: system title bar with the three buttons, system
    move/resize/full screen/tiling, a normal menu bar, the app's own Dock icon
    and name.
@@ -175,8 +175,9 @@ macOS ties permissions to the app's signature.
   identity's SHA-1 from a git-ignored local file (my call:
   `Mac/signing.local`, one line). If the file is missing or the identity is
   not in the keychain, the script stops and says exactly what to put where.
-  The file is created on this Mac as part of this work with the identity the
-  owner chose.
+  The file is created on this Mac as the first step of this work, with the
+  identity the owner chose in the design conversation. `Mac/signing.local` is
+  ignored through a `.gitignore` inside `Mac/`, so no upstream file changes.
 - The signature must be stable across rebuilds in the sense macOS cares
   about (same identifier, same certificate), so that permissions persist.
   This is acceptance point 5 and has to be proven, not assumed.
@@ -237,11 +238,19 @@ anything else that works with Photino) is the builder's choice.
 ### 6. Permissions
 
 - Requests are attributed to ETS2LA itself, so System Settings shows
-  **ETS2LA** under Accessibility, Input Monitoring and App Management.
+  **ETS2LA** in the permission lists instead of the terminal.
+- ETS2LA asks only for what it needs (my call). What is known from the
+  terminal session: with Input Monitoring allowed and Accessibility denied,
+  the keyboard hook does not start. The opposite case was never seen. The
+  builder tests it with the app: if Accessibility alone makes key bindings
+  work, ETS2LA requires and names only Accessibility, never asks for Input
+  Monitoring, and does not appear in that list. If both turn out to be
+  needed, it names whichever is missing. Messages, tests and acceptance
+  follow the result of that test.
 - Keyboard: when the keyboard hook cannot start, ETS2LA
   - logs the real reason (today the exception is swallowed),
-  - works out which permission is missing (Accessibility, Input Monitoring,
-    or both) instead of naming both every time,
+  - names the permission that is actually missing instead of listing every
+    keyboard permission every time,
   - shows it in the app window as a notification that stays until dismissed,
     with a button that opens that exact list in System Settings, and says
     that ETS2LA has to be restarted afterwards.
@@ -304,11 +313,11 @@ Automated, runnable without the game:
    the three buttons behave like any Mac window; no Windows-style buttons.
 4. The menu bar has the ETS2LA, Edit and Window menus described above; ⌘Q,
    ⌘W, ⌘M, ⌘H and copy/paste work.
-5. After granting ETS2LA Accessibility and Input Monitoring once, binding a
-   key works. After running `Mac/app.sh` again, it still works without
-   granting anything again.
-6. With a keyboard permission switched off, ETS2LA shows which one is
-   missing and the button opens that list.
+5. After granting ETS2LA the keyboard permission(s) it asks for once,
+   binding a key works. After running `Mac/app.sh` again, it still works
+   without granting anything again.
+6. With a required keyboard permission switched off, ETS2LA shows which one
+   is missing and the button opens that list.
 7. Installing the game plugins from the app works once ETS2LA has App
    Management; before that, the message says so.
 8. Restart from inside the app comes back as the same app.
@@ -344,8 +353,8 @@ Automated, runnable without the game:
 
 - Bundle layout details, how the icon is generated, the exact Info.plist.
 - How menu items and the system frame are reached from Photino.
-- How the missing permission is detected, as long as the message is right in
-  the three cases (Accessibility missing, Input Monitoring missing, both).
+- How the missing permission is detected, as long as the message names
+  exactly what is missing in every case the test above shows can occur.
 - How Velopack is kept inert in the bundled Release build.
 - Script structure, as long as `Mac/app.sh`, `Mac/app.sh --uninstall` and
   `Mac/app-check.sh` behave as described.
