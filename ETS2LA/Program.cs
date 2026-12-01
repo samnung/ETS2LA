@@ -168,23 +168,25 @@ internal static class Program
 
             // Then what the other platforms do after the window has closed. A plugin
             // that hangs must not keep ETS2LA from quitting, so this gets three seconds.
+            string step = "";
             var rest = Task.Run(() =>
             {
                 shutdown = true;
-                PluginBackend.Current.Shutdown();
-                OverlayHandler.Current.Shutdown();
-                GameTelemetry.Current.Shutdown();
-                ApplicationState.Current.Shutdown();
-                NetworkingClient.Current.Shutdown();
-                meterProvider?.Dispose();
-                tracerProvider?.Dispose();
+                step = "plugins and controls"; PluginBackend.Current.Shutdown();
+                step = "overlay"; OverlayHandler.Current.Shutdown();
+                step = "game telemetry"; GameTelemetry.Current.Shutdown();
+                step = "application state"; ApplicationState.Current.Shutdown();
+                step = "networking"; NetworkingClient.Current.Shutdown();
+                step = "metrics"; meterProvider?.Dispose();
+                step = "traces"; tracerProvider?.Dispose();
+                step = "";
             });
             try
             {
                 if (!rest.Wait(TimeSpan.FromSeconds(3)))
-                    Logger.Warn("Shutting down took longer than three seconds, quitting anyway.");
+                    Logger.Warn($"Shutting down took longer than three seconds (still busy with: {step}), quitting anyway.");
             }
-            catch (Exception ex) { Logger.Warn("Shutting down did not finish cleanly: " + ex.GetBaseException().Message); }
+            catch (Exception ex) { Logger.Warn($"Shutting down did not finish cleanly ({step}): " + ex.GetBaseException().Message); }
 
             LogFileWriter.Current.Save();
         };
