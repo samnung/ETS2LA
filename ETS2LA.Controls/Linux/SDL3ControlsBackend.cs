@@ -78,11 +78,12 @@ public class SDL3ControlsBackend : IControlsBackend
         };
 
         #if MACOS
-            // On macOS the hook needs the Accessibility and Input Monitoring permissions.
-            // Without them the task fails, and an unobserved failure would take the whole app down.
+            // On macOS the hook needs a privacy permission. Without it the task fails,
+            // and an unobserved failure would take the whole app down. Which permission
+            // is missing is worked out and shown to the user at start-up (MacPermissions).
             _keyboardHook.RunAsync().ContinueWith(task =>
             {
-                Logger.Warn(_("Keyboard bindings are unavailable. Grant Accessibility and Input Monitoring permission to the app that launched ETS2LA."));
+                Logger.Warn(_("Keyboard bindings are unavailable: {0}", task.Exception?.GetBaseException().Message ?? "unknown reason"));
                 task.Exception?.Handle(exception => true); // mark it as observed
             }, TaskContinuationOptions.OnlyOnFaulted);
         #else

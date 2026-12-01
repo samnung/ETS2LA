@@ -133,6 +133,17 @@ internal static class Program
             var networking = NetworkingClient.Current;
             var games = GameHandler.Current;
             backend.Start();
+
+            #if MACOS
+            // Key bindings need a privacy permission. Say in the window which one is missing.
+            var keyboardNotice = ETS2LA.Game.Mac.MacPermissions.KeyboardNotice(
+                ETS2LA.Game.Mac.MacPermissions.MissingForKeyboard(
+                    ETS2LA.Game.Mac.MacPermissions.IsAccessibilityGranted(),
+                    ETS2LA.Game.Mac.MacPermissions.IsInputMonitoringGranted(),
+                    ETS2LA.Game.Mac.MacPermissions.InputMonitoringRequired));
+            if (keyboardNotice != null)
+                ETS2LA.Notifications.NotificationHandler.Current.SendNotification(keyboardNotice);
+            #endif
         });
 
         # if LINUX

@@ -82,9 +82,16 @@ public static class UserInterfaceUtils
     public static void Restart()
     {
         Logger.Info(_("Restarting ETS2LA..."));
+        UserInterface.Current.CloseAlreadyConfirmed = true;
         UserInterface.Current.Window.Close();
         
         using Process currentProcess = Process.GetCurrentProcess();
+        #if MACOS
+        // The installed app is reopened as an app, so that macOS still sees it as ETS2LA
+        // (same Dock icon, same permissions). The new instance waits for this one to exit.
+        var startInfo = ETS2LA.Game.Mac.MacBundle.RestartCommand(
+            currentProcess.MainModule?.FileName ?? Environment.ProcessPath ?? "", currentProcess.Id);
+        #else
         var startInfo = new ProcessStartInfo
         {
             FileName = currentProcess.MainModule?.FileName,
@@ -93,6 +100,7 @@ public static class UserInterfaceUtils
 
         // Let the new instance wait for this process to exit.
         startInfo.ArgumentList.Add($"--restart-parent-process-id={currentProcess.Id}");
+        #endif
         Process.Start(startInfo);
     }
 }
