@@ -33,10 +33,12 @@ The app itself and the two game plugins that use the official SCS SDK. See
   plugin.
 - Quitting in any way (window, Quit, Dock, log out, a signal) releases the
   truck's controls.
+- The in-game overlay's panels, see "The overlay" below.
 
 Not supported yet:
 
-- The in-game overlay.
+- The overlay's drawings on the road (lane lines, vehicle markers). They need
+  the game camera, which comes from `ets2la_plugin`.
 - Anything that needs `ets2la_plugin`: traffic, traffic lights, the navigation
   route, the game camera, and direct ("modern") input. That plugin reads the
   game's memory and has no macOS version. The Visualization tab therefore shows
@@ -125,6 +127,46 @@ seconds each (ended by a signal, quit the ordinary way, started with an empty
 home folder) and starts a new log file, like any start of the app. The ordinary
 quit is requested from the terminal; if macOS asks whether the terminal may
 control ETS2LA, allow it.
+
+## The overlay
+
+The overlay is the transparent layer ETS2LA draws on top of the game: the
+panels that plugins such as Lane Assist and Adaptive Cruise Control add, and a
+frame-rate readout in the top-right corner.
+
+On macOS it behaves a little differently from the other platforms:
+
+- **It covers the game's window, not a monitor,** and it is shown only while
+  the game is the front app. Switch to another app and it hides; switch back
+  and it returns within a second. The "Monitor" choice in Settings, Display has
+  no effect.
+- **Full screen is what was tried.** With the game in a window, panels may sit
+  offset by the height of the title bar.
+- **The mouse goes through it** to the game. Holding or toggling the *Overlay
+  Interaction* control (right Option by default) lets you drag, close and
+  reopen panels with the mouse. Use it while the game shows its own pointer,
+  for example with the game's menu open. There is no typing into the overlay.
+- **Nothing is drawn on the road yet.** Panels work; lines and markers placed
+  in the game world need the game camera (see "What works").
+- "Disable Overlay" in Settings, Display switches it off after a restart.
+
+Under the hood: the other platforms use the GLFW library for the overlay's
+window. On macOS that library cannot be a guest in an app whose main thread
+already belongs to another window, so the overlay makes its own window and
+OpenGL context there (`ETS2LA.Overlay/Mac`). Each frame is drawn on the main
+thread, which also means plugin panel code runs on the main thread on macOS.
+
+The log says what the overlay is doing: `The overlay is ready.` at start-up,
+`The overlay is showing over the game (…)` and `The overlay is hidden: the
+game is not in front.` on every change.
+
+For development, `ETS2LA_OVERLAY_FOLLOW=<process name>` makes the overlay
+follow that process's window instead of the game's. `Mac/app-check.sh --launch`
+uses it to check the overlay without the game:
+
+```bash
+open -n --env ETS2LA_OVERLAY_FOLLOW=ETS2LA /Applications/ETS2LA.app
+```
 
 ## Installing the plugins into the game
 
