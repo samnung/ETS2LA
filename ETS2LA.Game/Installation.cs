@@ -2,6 +2,9 @@ using ETS2LA.Logging;
 using ETS2LA.Shared;
 using ETS2LA.Game.Data;
 using ETS2LA.Game.Utils;
+#if MACOS
+using ETS2LA.Game.Mac;
+#endif
 using ETS2LA.Notifications;
 using static ETS2LA.Translations.T;
 
@@ -388,6 +391,8 @@ public class Installation
                 sdkPath = System.IO.Path.Combine(ExecutablePath.Replace("eurotrucks2.exe", ""), "plugins", "ets2la_" + version);
             else
                 sdkPath = System.IO.Path.Combine(ExecutablePath.Replace("amtrucks.exe", ""), "plugins", "ets2la_" + version);
+        # elif MACOS
+            sdkPath = System.IO.Path.Combine(MacPaths.PluginsPath(ExecutablePath), "ets2la_" + version);
         # else
             if (Type == GameType.EuroTruckSimulator2)
                 sdkPath = System.IO.Path.Combine(ExecutablePath.Replace("eurotrucks2", ""), "plugins", "ets2la_" + version);
@@ -406,6 +411,8 @@ public class Installation
         string SDKSourcePath;
         # if WINDOWS
             SDKSourcePath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "SDKs", version, "Windows");
+        # elif MACOS
+            SDKSourcePath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "SDKs", version, "Mac");
         # else
             SDKSourcePath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "SDKs", version, "Linux");
         # endif
@@ -416,6 +423,8 @@ public class Installation
                 SDKDestinationPath = System.IO.Path.Combine(ExecutablePath.Replace("eurotrucks2.exe", ""), "plugins");
             else
                 SDKDestinationPath = System.IO.Path.Combine(ExecutablePath.Replace("amtrucks.exe", ""), "plugins");
+        # elif MACOS
+            SDKDestinationPath = MacPaths.PluginsPath(ExecutablePath);
         # else
             if (Type == GameType.EuroTruckSimulator2)
                 SDKDestinationPath = System.IO.Path.Combine(ExecutablePath.Replace("eurotrucks2", ""), "plugins");
@@ -472,6 +481,8 @@ public class Installation
         string SDKSourcePath;
         # if WINDOWS
             SDKSourcePath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "SDKs", version, "Windows");
+        # elif MACOS
+            SDKSourcePath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "SDKs", version, "Mac");
         # else
             SDKSourcePath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "SDKs", version, "Linux");
         # endif
@@ -482,6 +493,8 @@ public class Installation
                 SDKDestinationPath = System.IO.Path.Combine(ExecutablePath.Replace("eurotrucks2.exe", ""), "plugins");
             else
                 SDKDestinationPath = System.IO.Path.Combine(ExecutablePath.Replace("amtrucks.exe", ""), "plugins");
+        # elif MACOS
+            SDKDestinationPath = MacPaths.PluginsPath(ExecutablePath);
         # else
             if (Type == GameType.EuroTruckSimulator2)
                 SDKDestinationPath = System.IO.Path.Combine(ExecutablePath.Replace("eurotrucks2", ""), "plugins");

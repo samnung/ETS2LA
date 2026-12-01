@@ -10,6 +10,9 @@ using ETS2LA.Logging;
 using ETS2LA.Game.SDK;
 using ETS2LA.Game.Steam;
 using ETS2LA.Game.Output;
+#if MACOS
+using ETS2LA.Game.Mac;
+#endif
 using ETS2LA.Shared;
 using static ETS2LA.Translations.T;
 
@@ -79,6 +82,9 @@ public class GameHandler
 
     private static string GetExecutablePath(string gamePath, GameType type)
     {
+        # if MACOS
+            return MacPaths.ExecutablePath(gamePath, type);
+        # else
         return Path.Combine(
             # if WINDOWS
                 gamePath,
@@ -94,6 +100,7 @@ public class GameHandler
                                                      : "amtrucks"
             # endif
         );
+        # endif
     }
 
     /// <summary>Checks which game executable exists in the folder, null if neither.</summary>
@@ -117,6 +124,9 @@ public class GameHandler
         string executablePath = GetExecutablePath(gamePath, type);
         string gameName = type == GameType.EuroTruckSimulator2 ? "Euro Truck Simulator 2"
                                                                : "American Truck Simulator";
+        #if MACOS
+        string documentsPath = MacPaths.DocumentsPath(type);
+        #else
         string documentsPath = Path.Combine(
             #if WINDOWS
                 Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -126,6 +136,7 @@ public class GameHandler
                 ".local", "share", gameName
             #endif
         );
+        #endif
 
         string version = "Unknown";
         # if WINDOWS

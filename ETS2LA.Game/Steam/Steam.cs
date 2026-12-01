@@ -3,6 +3,9 @@ using Microsoft.Win32;
 #endif
 
 using ETS2LA.Logging;
+#if MACOS
+using ETS2LA.Game.Mac;
+#endif
 
 namespace ETS2LA.Game.Steam;
 
@@ -37,6 +40,8 @@ class SteamHandler
         #if WINDOWS
             string steamInstallFolder = Registry.GetValue(@"HKEY_CURRENT_USER\SOFTWARE\Valve\Steam", "SteamPath", null) as string ?? "C:\\Program Files (x86)\\Steam";
             return Path.Combine(steamInstallFolder, "steamapps", "libraryfolders.vdf");
+        #elif MACOS
+            return MacPaths.SteamLibraryVdfPath();
         #else
             string path = Path.Combine(Environment.GetEnvironmentVariable("HOME"), ".steam", "root", "steamapps", "libraryfolders.vdf");
             return path;
