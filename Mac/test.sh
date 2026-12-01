@@ -2,8 +2,15 @@
 # Runs the Mac test suite. Arguments are passed to `dotnet test`.
 # Must not run while the game is running: the tests create and remove the
 # same shared-memory names the game plugins use.
+# Must not run while ETS2LA is running either: the tests start a new log file
+# in the folder the app is logging to, and use the same controller memory.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+if pgrep -x ETS2LA >/dev/null; then
+    echo "ETS2LA is running. Close it before running the tests." >&2
+    exit 1
+fi
 
 if pgrep -x eurotrucks2 >/dev/null || pgrep -x amtrucks >/dev/null; then
     echo "The game is running. Close it before running the tests." >&2

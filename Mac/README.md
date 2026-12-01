@@ -48,7 +48,7 @@ Run them from anywhere, they change to the repository root themselves.
 |---|---|
 | `Mac/build.sh [Debug\|Release]` | Builds the app. |
 | `Mac/run.sh` | Builds and runs the app. |
-| `Mac/test.sh` | Runs the Mac tests. **Close the game first**, see below. |
+| `Mac/test.sh` | Runs the Mac tests. **Close the game and ETS2LA first**, see below. |
 | `Mac/smoke.sh` | Builds, starts the app for 25 seconds and checks it stays up, finds the game, and that the build does not contain the telemetry server's address. The app window opens while it runs. |
 | `Mac/plugins/build.sh <version>` | Builds the game plugins for a game version, for example `1.62`. |
 | `Mac/plugins/check.sh <folder>` | Checks a folder of built plugins without the game. |
@@ -70,6 +70,8 @@ reason: they load the real plugins, which replace the shared memory.
 A test run also empties ETS2LA's log file
 (`~/Library/Application Support/ETS2LA/ets2la.log`), like every start of the
 app does. Copy it first if you want to keep the log of a driving session.
+For that reason, and because the tests use the same controller memory as the
+app, `Mac/test.sh` also refuses to start while ETS2LA is running.
 
 ## Installing the plugins into the game
 
@@ -115,7 +117,7 @@ The game plugins are built per game version. When the game updates (say to
 git fetch origin
 git merge origin/main
 Mac/build.sh
-Mac/test.sh        # with the game closed
+Mac/test.sh        # with the game and ETS2LA closed
 Mac/smoke.sh
 ```
 
