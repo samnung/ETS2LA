@@ -50,7 +50,9 @@ Run them from anywhere, they change to the repository root themselves.
 | Script | What it does |
 |---|---|
 | `Mac/build.sh [Debug\|Release]` | Builds the app. |
-| `Mac/run.sh` | Builds and runs the app. |
+| `Mac/app.sh` | Builds `ETS2LA.app` and installs it to `/Applications`. `--uninstall` removes it. See "The app". |
+| `Mac/app-check.sh [--launch] <app>` | Checks a built `ETS2LA.app`: contents and signature; with `--launch` it also starts it twice. |
+| `Mac/run.sh` | Builds and runs from the terminal, for development. |
 | `Mac/test.sh` | Runs the Mac tests. **Close the game and ETS2LA first**, see below. |
 | `Mac/smoke.sh` | Builds, starts the app for 25 seconds and checks it stays up, finds the game, and that the build does not contain the telemetry server's address. The app window opens while it runs. |
 | `Mac/plugins/build.sh <version>` | Builds the game plugins for a game version, for example `1.62`. |
@@ -75,6 +77,43 @@ A test run also empties ETS2LA's log file
 app does. Copy it first if you want to keep the log of a driving session.
 For that reason, and because the tests use the same controller memory as the
 app, `Mac/test.sh` also refuses to start while ETS2LA is running.
+
+## The app
+
+`Mac/app.sh` turns the build into a normal Mac app: `/Applications/ETS2LA.app`,
+started from Finder, the Dock or Spotlight, with the .NET runtime inside, so it
+does not depend on your shell. macOS then lists **ETS2LA** itself in its
+permission lists, instead of the terminal you started it from.
+
+**Signing.** macOS remembers permissions by the app's signature, so the app is
+signed with the same certificate every time. Which one is your choice and is
+not stored in git:
+
+```
+security find-identity -v -p codesigning     # lists your certificates
+echo <the SHA-1 of one of them> > Mac/signing.local
+```
+
+`Mac/app.sh` stops with these instructions if the file is missing or the
+certificate is not in your keychain. When the certificate is renewed under the
+same name, put the new SHA-1 into the file; permissions should carry over. If
+the app's identity does change, the script says so before installing: macOS
+will then ask for the permissions once more.
+
+**What the script does.** It builds a Release, self-contained app for Apple
+Silicon in `Mac/.app-build/`, signs it, checks it (`Mac/app-check.sh`) and only
+then replaces the installed app. A failed run leaves the installed app as it
+was. It refuses to run while ETS2LA is open, and it never touches an
+`ETS2LA.app` that is not this build.
+
+**Uninstalling.** `Mac/app.sh --uninstall` removes the app. Settings, plugins
+and the log in `~/Library/Application Support/ETS2LA` stay.
+
+`Mac/run.sh` still runs ETS2LA straight from the build folder. Use it while
+changing code; permissions then belong to your terminal again.
+
+`Mac/app-check.sh --launch` opens the app window twice for about twenty seconds
+each and starts a new log file, like any start of the app.
 
 ## Installing the plugins into the game
 
@@ -122,6 +161,7 @@ git merge origin/main
 Mac/build.sh
 Mac/test.sh        # with the game and ETS2LA closed
 Mac/smoke.sh
+Mac/app.sh         # rebuilds and reinstalls ETS2LA.app
 ```
 
 Changes to upstream files are kept small and sit in `#if MACOS` branches, but a
