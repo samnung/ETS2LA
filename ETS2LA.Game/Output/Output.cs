@@ -147,10 +147,16 @@ public class GameOutput
 
     private void ReleaseOutputsOnExit()
     {
-        ReleaseOutputs();
-        // The log is only written out every few seconds; without this the last
-        // lines, the one from above included, are lost when the process is ended.
-        ETS2LA.Logging.LogFileWriter.Current.Save();
+        // Runs on the signal thread: anything thrown here would turn a plain "end"
+        // into a crash report.
+        try
+        {
+            ReleaseOutputs();
+            // The log is only written out every few seconds; without this the last
+            // lines, the one from above included, are lost when the process is ended.
+            ETS2LA.Logging.LogFileWriter.Current.Save();
+        }
+        catch { }
     }
 
     /// <summary>
@@ -160,8 +166,9 @@ public class GameOutput
     /// </summary>
     public void ReleaseOutputs()
     {
-        // Logged once, so that a look at the log shows the controls were let go
-        // on every way out of the app (window close, signal, Dock > Quit).
+        // Logged once, so that a look at the log shows the controls were let go.
+        // Reached on a window close, Quit, Dock > Quit and log out (through the
+        // window's terminate hook), on a signal and on a fatal error.
         if (!outputsReleased)
             Logger.Info("Controls released.");
         outputsReleased = true;

@@ -157,6 +157,39 @@ internal static class Program
             }
         # endif
 
+        #if MACOS
+        // On macOS the process ends inside UserInterface.Start(): nothing below that
+        // call runs. So the same shutdown is handed to the window, which runs it on
+        // every way out (window closed, Quit, Dock, log out).
+        UserInterface.Current.BeforeExit = () =>
+        {
+            // First, and on its own: let go of the truck.
+            ETS2LA.Game.Output.GameOutput.Current.ReleaseOutputs();
+
+            // Then what the other platforms do after the window has closed. A plugin
+            // that hangs must not keep ETS2LA from quitting, so this gets three seconds.
+            var rest = Task.Run(() =>
+            {
+                shutdown = true;
+                PluginBackend.Current.Shutdown();
+                OverlayHandler.Current.Shutdown();
+                GameTelemetry.Current.Shutdown();
+                ApplicationState.Current.Shutdown();
+                NetworkingClient.Current.Shutdown();
+                meterProvider?.Dispose();
+                tracerProvider?.Dispose();
+            });
+            try
+            {
+                if (!rest.Wait(TimeSpan.FromSeconds(3)))
+                    Logger.Warn("Shutting down took longer than three seconds, quitting anyway.");
+            }
+            catch (Exception ex) { Logger.Warn("Shutting down did not finish cleanly: " + ex.GetBaseException().Message); }
+
+            LogFileWriter.Current.Save();
+        };
+        #endif
+
         // Gotta wait for the UI thread to close (i.e. user closed the window)
         // and then tell the backend to shutdown too.
         UserInterface.Start(args);

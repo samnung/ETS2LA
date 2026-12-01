@@ -13,10 +13,18 @@ public class UserInterface
 
     public PhotinoWindow Window { get; private set; }
 
+#if MACOS
     /// <summary>
     ///  Set before closing the window from code, so that the closing question is not asked again.
     /// </summary>
     public bool CloseAlreadyConfirmed { get; set; }
+
+    /// <summary>
+    ///  Run on the main thread just before the process ends. On macOS that happens
+    ///  inside <see cref="Start"/>, which then never returns.
+    /// </summary>
+    public Action? BeforeExit { get; set; }
+#endif
     
     #if LINUX
         [DllImport("libc", EntryPoint = "setenv", CallingConvention = CallingConvention.Cdecl)]
@@ -72,17 +80,33 @@ public class UserInterface
         Current.Window = app.MainWindow;
         #if MACOS
             // The system's close button, Close and Quit all end ETS2LA, so they ask first,
-            // like ETS2LA's own close button does on the other platforms.
-            // The standard menu bar, once the window exists. Never worth failing the start over.
+            // like ETS2LA's own close button does on the other platforms. (A restart
+            // closes the window itself and has already been agreed to.)
+            Mac.MacAppLifecycle.ConfirmClose = () => Current.CloseAlreadyConfirmed || IPC.ConfirmClose(app.MainWindow);
+
+            // On macOS the process ends inside app.Run() below, so whatever has to
+            // happen on the way out happens here instead of after it.
+            Mac.MacAppLifecycle.BeforeExit = () =>
+            {
+                WindowSettings.Current.Save();
+                Current.BeforeExit?.Invoke();
+            };
+            Mac.MacAppLifecycle.AddHooks();
+
+            // Once the window exists: make AppKit notice the hooks, and put up the
+            // standard menu bar. Neither is worth failing the start over.
             app.MainWindow.RegisterWindowCreatedHandler((sender, e) => app.MainWindow.Invoke(() =>
             {
-                try { Mac.MacMenuBar.Install("ETS2LA"); }
-                catch (Exception ex) { ETS2LA.Logging.Logger.Warn("The menu bar could not be set up: " + ex.Message); }
+                try
+                {
+                    if (Mac.MacAppLifecycle.AddHooks())
+                        Mac.MacAppLifecycle.RefreshDelegates();
+                    else
+                        ETS2LA.Logging.Logger.Warn("Closing ETS2LA cannot be intercepted: the window library's classes were not found.");
+                    Mac.MacMenuBar.Install("ETS2LA");
+                }
+                catch (Exception ex) { ETS2LA.Logging.Logger.Warn("The window could not be fully set up: " + ex.Message); }
             }));
-
-            // (A restart closes the window itself and has already been agreed to.)
-            app.MainWindow.RegisterWindowClosingHandler((sender, e) =>
-                !(Current.CloseAlreadyConfirmed || IPC.ConfirmClose(app.MainWindow)));
         #endif
         Current.Window.WindowSizeChanged += (sender, e) => {
             WindowSettings.Current.Width = e.Width;
