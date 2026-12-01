@@ -1,5 +1,6 @@
 using ETS2LA.Game;
 using ETS2LA.Game.Mac;
+using ETS2LA.Notifications;
 
 namespace ETS2LA.Mac.Tests;
 
@@ -65,5 +66,25 @@ public class MacSdkInstallTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_plugins, "libscs-telemetry.dylib")));
         Assert.False(File.Exists(Path.Combine(_plugins, "libscs_sdk_controller.dylib")));
         Assert.False(_installation.IsSDKInstalled(Version));
+    }
+
+    [Fact]
+    public void A_refused_install_says_to_allow_ETS2LA_under_App_Management()
+    {
+        // A read-only executable folder gives the same exception type as macOS's App Management refusal.
+        string executableFolder = Path.GetDirectoryName(_plugins)!;
+        File.SetUnixFileMode(executableFolder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            Assert.False(_installation.InstallSDK(Version));
+
+            var notice = NotificationHandler.Current.GetActiveNotifications().Single(n => n.Id == "ETS2LA.Game.SDK.Install.Error");
+            Assert.Contains("App Management", notice.Content);
+            Assert.Equal("Open App Management settings", notice.Actions.Single().Label);
+        }
+        finally
+        {
+            File.SetUnixFileMode(executableFolder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 }

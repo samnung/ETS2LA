@@ -461,6 +461,17 @@ public class Installation
         }
         catch (Exception ex)
         {
+            #if MACOS
+            if (MacPermissions.IsAppManagementDenial(ex, SDKDestinationPath))
+            {
+                // macOS reports this as a plain "access denied", which tells the user nothing.
+                string game = System.IO.Path.GetFileNameWithoutExtension(MacPaths.AppBundleName(Type));
+                NotificationHandler.Current.SendNotification(
+                    MacPermissions.AppManagementNotice("ETS2LA.Game.SDK.Install.Error", _("SDK Installation Failed"), game));
+                Logger.Error(_("Failed to install SDK from '{0}' to '{1}': {2}", SDKSourcePath, SDKDestinationPath, MacPermissions.AppManagementMessage(game)));
+                return false;
+            }
+            #endif
             NotificationHandler.Current.SendNotification(new Notification
             {
                 Id = "ETS2LA.Game.SDK.Install.Error",
@@ -525,6 +536,16 @@ public class Installation
         }
         catch (Exception ex)
         {
+            #if MACOS
+            if (MacPermissions.IsAppManagementDenial(ex, SDKDestinationPath))
+            {
+                string game = System.IO.Path.GetFileNameWithoutExtension(MacPaths.AppBundleName(Type));
+                NotificationHandler.Current.SendNotification(
+                    MacPermissions.AppManagementNotice("ETS2LA.Game.SDK.Uninstall.Error", _("SDK Uninstallation Failed"), game));
+                Logger.Error(_("Failed to uninstall SDK from '{0}' to '{1}': {2}", SDKSourcePath, SDKDestinationPath, MacPermissions.AppManagementMessage(game)));
+                return false;
+            }
+            #endif
             NotificationHandler.Current.SendNotification(new Notification
             {
                 Id = "ETS2LA.Game.SDK.Uninstall.Error",
