@@ -73,6 +73,13 @@ public class UserInterface
         #if MACOS
             // The system's close button, Close and Quit all end ETS2LA, so they ask first,
             // like ETS2LA's own close button does on the other platforms.
+            // The standard menu bar, once the window exists. Never worth failing the start over.
+            app.MainWindow.RegisterWindowCreatedHandler((sender, e) => app.MainWindow.Invoke(() =>
+            {
+                try { Mac.MacMenuBar.Install("ETS2LA"); }
+                catch (Exception ex) { ETS2LA.Logging.Logger.Warn("The menu bar could not be set up: " + ex.Message); }
+            }));
+
             // (A restart closes the window itself and has already been agreed to.)
             app.MainWindow.RegisterWindowClosingHandler((sender, e) =>
                 !(Current.CloseAlreadyConfirmed || IPC.ConfirmClose(app.MainWindow)));
