@@ -38,6 +38,8 @@ public partial class OverlayHandler
     private float macRefreshRate = 60;
     // How far things pinned to the top edge are moved down to clear the notch.
     private float macTopInset;
+    // Pixels per point of the display the overlay is on.
+    private float macScale = 1;
 
     private readonly Stopwatch macClock = Stopwatch.StartNew();
     private double macLastFrameAt;
@@ -87,6 +89,166 @@ public partial class OverlayHandler
         }
 
         Logger.Info(_("The overlay is ready."));
+        MacLoop();
+    }
+
+    /// <summary>
+    ///  The render thread's loop. It keeps the time; everything that touches the
+    ///  window or draws is sent to the main thread and waited for.
+    /// </summary>
+    private void MacLoop()
+    {
+        // Development and Mac/app-check.sh only: follow another process's window
+        // instead of the game's, so that showing and drawing can be checked
+        // without the game running.
+        string? follow = Environment.GetEnvironmentVariable("ETS2LA_OVERLAY_FOLLOW");
+        string[] processNames = string.IsNullOrWhiteSpace(follow)
+            ? MacOverlayPlacement.GameProcessNames
+            : new[] { follow.Trim() };
+
+        bool shown = false;
+        bool visibilityReported = true;
+        double shownAt = 0;
+        double nextPlacementAt = 0;
+
+        Stopwatch fs = Stopwatch.StartNew();
+        double next = fs.Elapsed.TotalMilliseconds;
+
+        while (!shutdown)
+        {
+            double start = fs.Elapsed.TotalMilliseconds;
+
+            // About once a second: where is the game, and is it in front?
+            if (start >= nextPlacementAt)
+            {
+                nextPlacementAt = start + 1000;
+                bool wasShown = shown;
+                try
+                {
+                    List<int> pids = MacSystem.PidsOf(processNames);
+                    MacMainThread.Run(() => shown = MacPlaceWindow(pids, wasShown));
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(_("Error placing the overlay: {0}", ex.Message));
+                }
+
+                if (shown && !wasShown)
+                {
+                    Logger.Info(_("The overlay is showing over the game ({0} x {1} points, scale {2}).",
+                        ((int)macWidth).ToString(), ((int)macHeight).ToString(), macScale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
+                    shownAt = start;
+                    visibilityReported = false;
+                }
+                else if (!shown && wasShown)
+                {
+                    Logger.Info(_("The overlay is hidden: the game is not in front."));
+                }
+            }
+
+            if (!shown)
+            {
+                // Nothing to draw. Short naps, so that quitting is noticed quickly.
+                Thread.Sleep(100);
+                continue;
+            }
+
+            if (!visibilityReported && start - shownAt >= 2000)
+            {
+                visibilityReported = true;
+                try
+                {
+                    bool visible = false;
+                    MacMainThread.Run(() => visible = macWindow!.VisibleToSystem);
+                    Logger.Info(_("The overlay is visible to macOS: {0}.", visible ? "yes" : "no"));
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(_("Error placing the overlay: {0}", ex.Message));
+                }
+            }
+
+            int targetFramerate = Math.Max(1, (int)macRefreshRate);
+            double interval = overlaySettings.LimitFramerate
+                ? 1000.0 / Math.Max(1, overlaySettings.MaxFramerate)
+                : 1000.0 / targetFramerate;
+
+            if (next < start)
+                next = start;
+            next += interval;
+
+            try
+            {
+                bool interacting = isInteracting;
+                MacMainThread.Run(() =>
+                {
+                    macWindow!.AcceptsMouse = MacOverlayPlacement.AcceptsMouse(interacting, shown: true);
+                    MacDrawFrame(interacting);
+                });
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(_("Error rendering overlay: {0}", ex.Message));
+            }
+
+            double remaining = next - fs.Elapsed.TotalMilliseconds;
+            if (remaining > 1.0)
+                Thread.Sleep((int)(remaining - 1));
+            while (fs.Elapsed.TotalMilliseconds < next)
+                Thread.SpinWait(10);
+
+            frameTimes.Add((float)(fs.Elapsed.TotalMilliseconds - start));
+            if (frameTimes.Count > targetFramerate) { frameTimes.RemoveAt(0); }
+
+            remainingMs.Add(remaining);
+            if (remainingMs.Count > targetFramerate) { remainingMs.RemoveAt(0); }
+        }
+
+        // The app is closing. Quitting runs on the main thread and does not wait
+        // for this thread; if the main thread never gets to this, the process
+        // ends and takes the window with it.
+        try { MacMainThread.Run(MacDisposeWindow); }
+        catch { /* closing anyway */ }
+    }
+
+    /// <summary>
+    ///  Puts the overlay's window over the game's, or hides it. Main thread only.
+    ///  Returns whether the overlay is shown now.
+    /// </summary>
+    private bool MacPlaceWindow(List<int> gamePids, bool wasShown)
+    {
+        MacOverlayWindow window = macWindow!;
+        MacRect? game = MacOverlayPlacement.GameWindow(MacSystem.ListWindows(), gamePids, window.WindowNumber);
+        List<MacScreen> screens = MacSystem.Screens();
+        bool show = screens.Count > 0
+            && MacOverlayPlacement.ShouldShow(gamePids.Contains(MacSystem.FrontAppPid()), game);
+
+        if (!show)
+        {
+            if (wasShown)
+            {
+                // A hidden overlay must not take clicks meant for what is on screen instead.
+                window.AcceptsMouse = false;
+                window.Hide();
+            }
+            return false;
+        }
+
+        // The primary screen's height turns the window list's coordinates into Cocoa's.
+        MacRect frame = MacOverlayPlacement.ToCocoa(game!.Value, screens[0].Frame.Height);
+        if (frame != window.Frame)
+            window.SetFrame(frame);
+
+        MacScreen screen = screens[MacOverlayPlacement.ScreenFor(frame, screens.Select(s => s.Frame).ToList())];
+        macWidth = (float)frame.Width;
+        macHeight = (float)frame.Height;
+        macScale = (float)screen.Scale;
+        macRefreshRate = screen.RefreshRate;
+        macTopInset = (float)MacOverlayPlacement.TopInset(frame, screen.Frame, screen.SafeAreaTop);
+
+        if (!wasShown)
+            window.Show();
+        return true;
     }
 
     private void MacDisposeWindow()

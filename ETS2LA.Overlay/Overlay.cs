@@ -342,7 +342,12 @@ public class OverlayHandler
         if (isInteracting)
         {
             ImGui.Begin(_("Interaction Mode"), ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoBackground);
+            #if MACOS
+            // Below the strip the notch cuts into, or the notch would hide this list.
+            ImGui.SetWindowPos(new Vector2(OverlayWidth / 2 - 60, 10 + macTopInset), ImGuiCond.Always);
+            #else
             ImGui.SetWindowPos(new Vector2(OverlayWidth / 2 - 60, 10), ImGuiCond.Always);
+            #endif
             ImGui.TextColored(new Vector4(0.5f, 0.5f, 0.5f, 1f), _("Interaction Mode"));
 
             ImGui.Spacing();
@@ -372,7 +377,11 @@ public class OverlayHandler
             ImGui.End();
         }
 
+        #if MACOS
+        ImGui.SetNextWindowPos(new Vector2(OverlayWidth - 10, 10 + macTopInset), ImGuiCond.Always, new Vector2(1f, 0f));
+        #else
         ImGui.SetNextWindowPos(new Vector2(OverlayWidth - 10, 10), ImGuiCond.Always, new Vector2(1f, 0f));
+        #endif
         ImGui.Begin(_("Performance Overlay"), ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoBackground);
 
         var fps = (AverageFrameTime > 0) ? (int)(1 / (AverageFrameTime / 1000f)) : 0;

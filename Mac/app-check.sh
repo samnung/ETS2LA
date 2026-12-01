@@ -2,8 +2,11 @@
 # Checks a built ETS2LA.app. Prints PASS, or FAIL with the reason.
 #
 #   Mac/app-check.sh <path to ETS2LA.app>            what is inside, and its signature
-#   Mac/app-check.sh --launch <path to ETS2LA.app>   the same, then starts it twice:
-#                                                    normally, and with an empty home folder
+#   Mac/app-check.sh --launch <path to ETS2LA.app>   the same, then starts it three times:
+#                                                    normally; with the overlay shown over
+#                                                    ETS2LA's own window (this one brings
+#                                                    ETS2LA to the front); and with an empty
+#                                                    home folder
 #
 # The start checks open the app window, start a new log file and need ETS2LA
 # to be closed.
@@ -116,7 +119,28 @@ stop_app || REASON="${REASON:-the app did not end within 10 seconds of being ask
 
 # 2. An ordinary quit, the way the Dock and logging out do it: this goes through
 # AppKit, not through a signal, and must run ETS2LA's shutdown as well.
-start_app 20 || fail "the app did not stay up on its second start"
+#
+# The overlay only shows over the game, which is not running here. For this
+# start it is told to follow ETS2LA's own window instead, so that putting it on
+# screen, drawing into it, and quitting while it draws are all checked too.
+start_app 20 --env ETS2LA_OVERLAY_FOLLOW=ETS2LA || fail "the app did not stay up on its second start"
+# The overlay shows only while what it follows is the front app, and whoever
+# is at the computer may have clicked elsewhere since the app started. So
+# ETS2LA is brought to the front here, and then given time to notice (it looks
+# once a second, reports visibility two seconds later, and its log is written
+# every few seconds).
+/usr/bin/osascript -e 'tell application id "local.ets2la.mac" to activate' >/dev/null 2>&1 || true
+OVERLAY_REASON="the overlay did not show over the window it was told to follow (see $APP_LOG). ETS2LA has to stay the front app while this check runs."
+for _ in $(seq 1 30); do
+    if grep -qF "The overlay is showing over the game (" "$APP_LOG" 2>/dev/null; then
+        OVERLAY_REASON="macOS did not report the overlay as visible (see $APP_LOG)"
+        if grep -qF "The overlay is visible to macOS: yes." "$APP_LOG" 2>/dev/null; then
+            OVERLAY_REASON=""
+            break
+        fi
+    fi
+    sleep 0.5
+done
 QUIT_ERROR="$(/usr/bin/osascript -e 'with timeout of 15 seconds' -e 'tell application id "local.ets2la.mac" to quit' -e 'end timeout' 2>&1)" || true
 for _ in $(seq 1 20); do
     pgrep -x ETS2LA >/dev/null || break
@@ -127,6 +151,7 @@ if pgrep -x ETS2LA >/dev/null; then
     fail "the app did not quit when asked to in the ordinary way (${QUIT_ERROR:-no error reported}). If macOS asked whether your terminal may control ETS2LA, allow it and run this again."
 fi
 grep -q "Controls released." "$APP_LOG" 2>/dev/null || fail "the app did not release the controls on an ordinary quit (see $APP_LOG)"
+[ -z "$OVERLAY_REASON" ] || fail "$OVERLAY_REASON"
 
 # 3. A start with an empty home folder: no settings, no plugins, no log folder yet.
 EMPTY_HOME="$(mktemp -d -t ets2la-empty-home)"
