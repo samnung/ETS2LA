@@ -1,15 +1,18 @@
-# ETS2LA on macOS (local fork)
+# ETS2LA on macOS (unofficial fork)
 
 This folder holds everything that is specific to running ETS2LA on a Mac.
 
-**This is a private, local fork.** The ETS2LA project does not accept
-agent-written changes, and much of this was written with an AI agent. Never
-push this branch and never open a pull request or issue upstream from it. The
-branch's push address is set to `DISABLED` so an accidental `git push` fails,
-a `pre-push` hook refuses every push, and the plugin sources fetched by
-`Mac/plugins/build.sh` and the TruckLib submodule have their push addresses
-disabled too. Those settings live inside `.git` and do not travel with a copy
-of the repository: set them up again if you clone it anywhere else.
+**This is an unofficial fork.** The ETS2LA project does not accept
+agent-written changes, and much of this was written with an AI agent. **Never
+open a pull request or issue upstream from it.** The branch lives in the
+owner's own fork (`samnung/ETS2LA`, remote `fork`) and nowhere else: only the
+`macos-support` branch is pushed there, never `main`, because pushes to `main`
+start the release workflows. The upstream remote's push address is set to
+`DISABLED`, a `pre-push` hook refuses every push that does not go to the fork,
+and the plugin sources fetched by `Mac/plugins/build.sh` and the TruckLib
+submodule have their push addresses disabled too. Those settings live inside
+`.git` and do not travel with a copy of the repository: set them up again if
+you clone it anywhere else.
 The ETS2LA team does not support this build, so please don't ask them for help
 with it either.
 
