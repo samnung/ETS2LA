@@ -32,7 +32,11 @@
   </ItemGroup>
 
   <Target Name="SetDynamicVersion" BeforeTargets="BeforeCompile;CoreCompile">
-    <Exec Command="git rev-list --count HEAD" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+    <Exec Command="git rev-list --count HEAD" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" Condition="!$([MSBuild]::IsOSPlatform('OSX'))">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitCommitCount" />
+    </Exec>
+    <!-- macOS (local fork): count upstream commits only, so local commits don't inflate the version. -->
+    <Exec Command="git rev-list --count `git merge-base HEAD origin/main`" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
       <Output TaskParameter="ConsoleOutput" PropertyName="GitCommitCount" />
     </Exec>
     
@@ -70,7 +74,11 @@
     <DefineConstants>$(DefineConstants);WINDOWS</DefineConstants>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(OS)' == 'Unix'">
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
     <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <DefineConstants>$(DefineConstants);MACOS</DefineConstants>
   </PropertyGroup>
 </Project>
