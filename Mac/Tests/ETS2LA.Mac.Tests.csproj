@@ -20,6 +20,9 @@
        library and macOS itself. -->
   <ItemGroup>
     <Compile Include="..\..\ETS2LA.Overlay\Mac\MacOverlayPlacement.cs" Link="Linked\MacOverlayPlacement.cs" />
+    <Compile Include="..\..\ETS2LA.Overlay\Mac\MacNative.cs" Link="Linked\MacNative.cs" />
+    <Compile Include="..\..\ETS2LA.Overlay\Mac\MacMainThread.cs" Link="Linked\MacMainThread.cs" />
+    <Compile Include="..\..\ETS2LA.Overlay\Mac\MacSystem.cs" Link="Linked\MacSystem.cs" />
   </ItemGroup>
 
   <ItemGroup>
