@@ -11,7 +11,13 @@ public class WindowSettings
     public int Height = 720;
 
     public int Zoom = 100;
+#if MACOS
+    // A Mac app that floats above every other window is unusual, so it is off
+    // unless switched on (Settings, Display, Stay on Top).
+    public bool StayOnTop = false;
+#else
     public bool StayOnTop = true;
+#endif
     public bool AllowWayland = false;
 
     // Onboarding
