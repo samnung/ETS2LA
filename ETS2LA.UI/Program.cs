@@ -12,6 +12,11 @@ public class UserInterface
     public static UserInterface Current => _instance.Value;
 
     public PhotinoWindow Window { get; private set; }
+
+    /// <summary>
+    ///  Set before closing the window from code, so that the closing question is not asked again.
+    /// </summary>
+    public bool CloseAlreadyConfirmed { get; set; }
     
     #if LINUX
         [DllImport("libc", EntryPoint = "setenv", CallingConvention = CallingConvention.Cdecl)]
@@ -59,12 +64,19 @@ public class UserInterface
             #if DEBUG
             .SetDevToolsEnabled(true)
             #endif
-            .SetChromeless(true);
+            .SetChromeless(!WindowChrome.UsesSystemFrame);
 
         app.MainWindow.Center();
         app.MainWindow.SetTopMost(WindowSettings.Current.StayOnTop);
 
         Current.Window = app.MainWindow;
+        #if MACOS
+            // The system's close button, Close and Quit all end ETS2LA, so they ask first,
+            // like ETS2LA's own close button does on the other platforms.
+            // (A restart closes the window itself and has already been agreed to.)
+            app.MainWindow.RegisterWindowClosingHandler((sender, e) =>
+                !(Current.CloseAlreadyConfirmed || IPC.ConfirmClose(app.MainWindow)));
+        #endif
         Current.Window.WindowSizeChanged += (sender, e) => {
             WindowSettings.Current.Width = e.Width;
             WindowSettings.Current.Height = e.Height;

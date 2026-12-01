@@ -34,9 +34,13 @@
   }
 }
 
-<main class="flex h-screen w-screen flex-col border border-border rounded-md bg-bg">
-  <ResizeHandles />
-  <Titlebar />
+@* With a system window frame (macOS) ETS2LA does not draw its own border, resize edges and title strip. *@
+<main class=@("flex h-screen w-screen flex-col bg-bg" + (WindowChrome.UsesSystemFrame ? "" : " border border-border rounded-md"))>
+  @if (!WindowChrome.UsesSystemFrame)
+  {
+    <ResizeHandles />
+    <Titlebar />
+  }
   <Notifications />
     
   <div class="flex p-1.5 h-full w-full">

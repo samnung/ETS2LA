@@ -9,6 +9,14 @@ namespace ETS2LA.UI;
 
 static class IPC
 {
+    /// <summary>
+    ///  Asks whether ETS2LA should really be closed. True when the answer is yes.
+    /// </summary>
+    public static bool ConfirmClose(PhotinoWindow window)
+    {
+        return window.ShowMessageOnTop(_("Are you sure?"), _("This will disconnect ETS2LA from the game and close the window. You can minimize the window to keep ETS2LA running."), PhotinoDialogButtons.YesNo, PhotinoDialogIcon.Question) == PhotinoDialogResult.Yes;
+    }
+
     public static void HandleMessage(string message, object sender, PhotinoBlazorApp app)
     {
         if (message.StartsWith("window:moveBy:"))
@@ -53,7 +61,7 @@ static class IPC
                 app.MainWindow.SetMaximized(!app.MainWindow.Maximized);
                 break;
             case "window:close":
-                if (app.MainWindow.ShowMessageOnTop(_("Are you sure?"), _("This will disconnect ETS2LA from the game and close the window. You can minimize the window to keep ETS2LA running."), PhotinoDialogButtons.YesNo, PhotinoDialogIcon.Question) == PhotinoDialogResult.Yes)
+                if (ConfirmClose(app.MainWindow))
                     app.MainWindow.Close();
                 break;
             case "window:topmost":
