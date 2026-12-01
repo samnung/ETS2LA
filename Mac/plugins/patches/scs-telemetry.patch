@@ -1,0 +1,16 @@
+diff --git a/scs-telemetry/src/sharedmemory.cpp b/scs-telemetry/src/sharedmemory.cpp
+index 7fe7be8..baaf33f 100644
+--- a/scs-telemetry/src/sharedmemory.cpp
++++ b/scs-telemetry/src/sharedmemory.cpp
+@@ -69,6 +69,11 @@ SharedMemory::SharedMemory(
+         CloseHandle(hMapFile);
+     }
+ #else
++#ifdef __APPLE__
++    // macOS only lets a shared memory object be sized once. If the game crashed
++    // and left the old object behind, ftruncate below would fail, so start fresh.
++    shm_unlink(newNamePtr);
++#endif
+     hMapFile = shm_open(newNamePtr, O_CREAT | O_RDWR, 0600);
+     LogError("Created file map");
+     if (hMapFile == -1)

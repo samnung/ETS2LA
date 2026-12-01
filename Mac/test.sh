@@ -15,5 +15,11 @@ fi
 clang -arch x86_64 -O1 -o Mac/Tests/native/shm_writer Mac/Tests/native/shm_writer.c
 export SHM_WRITER="$PWD/Mac/Tests/native/shm_writer"
 
+# The real controller plugin in its stand-in host, if Mac/plugins/build.sh has been run.
+if [ -x Mac/plugins/.build/host ] && [ -f Mac/plugins/.build/scs-sdk-controller/libscs_sdk_controller.dylib ]; then
+    export SCS_HOST="$PWD/Mac/plugins/.build/host"
+    export SCS_CONTROLLER_DYLIB="$PWD/Mac/plugins/.build/scs-sdk-controller/libscs_sdk_controller.dylib"
+fi
+
 dotnet tool restore
 dotnet test Mac/Tests "$@"

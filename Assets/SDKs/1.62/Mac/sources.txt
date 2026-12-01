@@ -1,0 +1,8 @@
+Built locally for macOS (x86_64) with Mac/plugins/build.sh. These are not official ETS2LA builds.
+The patches applied on top of each commit are in Mac/plugins/patches.
+
+libscs_sdk_controller.dylib - https://github.com/ETS2LA/scs-sdk-controller (branch legacy, commit 27a7b0a6290b8d08be9bf1bea2de43dcf25d10e6)
+Plugin developed by mimi89999, will interface with the game to send input data with no virtual controller.
+
+libscs-telemetry.dylib - https://github.com/truckermudgeon/scs-sdk-plugin (commit c8910d6e9a5ca0c2fa018942054263292cab19a4, forked from https://github.com/RenCloud/scs-sdk-plugin)
+Plugin developed by truckermudgeon (credit to original author RenCloud), provides data from the game to the app. (stuff like speed, location etc...)
