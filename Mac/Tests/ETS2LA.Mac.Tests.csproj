@@ -5,7 +5,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- These tests only ever run on a Mac. -->
+    <DefineConstants>$(DefineConstants);MACOS</DefineConstants>
   </PropertyGroup>
+
+  <!-- The UI project cannot be referenced from here (its build runs Bun), so the
+       one file of it that is tested, which depends on nothing, is compiled in directly. -->
+  <ItemGroup>
+    <Compile Include="..\..\ETS2LA.UI\Mac\MacMenuLayout.cs" Link="Linked\MacMenuLayout.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
