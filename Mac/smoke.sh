@@ -1,6 +1,6 @@
 #!/bin/bash
 # Start-up check: builds ETS2LA, runs it for a short while and checks that it
-# stays up, finds the game and reports the overlay as unavailable. Also checks
+# stays up, finds the game and starts the overlay. Also checks
 # that the build does not contain the address of ETS2LA's telemetry server.
 # Prints PASS or FAIL with the reason. The app window opens while this runs.
 set -uo pipefail
@@ -67,8 +67,10 @@ fi
 if [ -z "$REASON" ] && ! grep -qE "Euro Truck Simulator 2.*1\.62.*steamapps/common/Euro Truck Simulator 2" "$APP_LOG"; then
     REASON="the app did not report finding Euro Truck Simulator 2 version 1.62"
 fi
-if [ -z "$REASON" ] && ! grep -q "The overlay is not available on macOS yet." "$APP_LOG"; then
-    REASON="the app did not report the overlay as unavailable"
+# The overlay draws one frame into a hidden window when it starts; this line
+# follows it. The overlay itself only shows while the game is in front.
+if [ -z "$REASON" ] && ! grep -q "The overlay is ready." "$APP_LOG"; then
+    REASON="the overlay did not start"
 fi
 
 if [ -n "$REASON" ]; then

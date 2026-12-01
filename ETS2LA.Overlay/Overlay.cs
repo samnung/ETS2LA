@@ -52,7 +52,12 @@ public enum FontStyle
     WebBold,
 }
 
+#if MACOS
+// On macOS the render loop lives in Mac/OverlayHandler.Mac.cs.
+public partial class OverlayHandler
+#else
 public class OverlayHandler
+#endif
 {
     private static readonly Lazy<OverlayHandler> _instance = new(() => new OverlayHandler());
     public static OverlayHandler Current => _instance.Value;
@@ -92,11 +97,11 @@ public class OverlayHandler
             : 0;
 
     #if MACOS
-    // The overlay doesn't run on macOS (yet), so GLFW is never initialized there
-    // and can't be asked about monitors.
-    public float OverlayWidth => 0;
-    public float OverlayHeight => 0;
-    public float OverlayMonitorRefreshRate => 60;
+    // GLFW is never initialized on macOS and can't be asked about monitors. The
+    // overlay covers the game's window there; see Mac/OverlayHandler.Mac.cs.
+    public float OverlayWidth => macWidth;
+    public float OverlayHeight => macHeight;
+    public float OverlayMonitorRefreshRate => macRefreshRate;
     #else
     public float OverlayWidth => (MonitorModes != null && SelectedMonitorIndex < MonitorModes.Count)
         ? MonitorModes[SelectedMonitorIndex].Width
@@ -129,8 +134,10 @@ public class OverlayHandler
         windows.Add(new DemoWindow());
         windows.Add(new StateWindow());
 
+        #if !MACOS
         if (MLSettings.Current.RenderVisionCameras)
             windows.Add(new VisionCamerasWindow());
+        #endif
     }
 
     private void OnOverlaySettingsUpdated(OverlaySettings newSettings)
@@ -164,12 +171,8 @@ public class OverlayHandler
     {
         #if MACOS
             // GLFW needs the main thread on macOS, which the UI window already owns,
-            // and the AR overlay needs camera data from ETS2LAPlugin that doesn't
-            // exist for macOS. So no overlay there for now.
-            Logger.Warn(_("The overlay is not available on macOS yet."));
-            Monitors = new();
-            MonitorModes = new();
-            AR = new ARRenderer(null); // null renderer, won't actually do anything
+            // so the overlay has its own window and loop there.
+            RunMac();
             return;
         #else
         if (overlaySettings.DisableOverlay)
@@ -510,8 +513,10 @@ public class OverlayHandler
         io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;     // Enable Keyboard Controls
         io.ConfigFlags |= ImGuiConfigFlags.NavEnableGamepad;      // Enable Gamepad Controls
         io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;         // Enable Docking
+        #if !MACOS
         if (OverlaySettingsHandler.Current.GetSettings().SupportMultipleViewports)
             io.ConfigFlags |= ImGuiConfigFlags.ViewportsEnable;       // Enable Multi-Viewport / Platform Windows
+        #endif
 
         // Tweak our styling just a little
         ImGui.StyleColorsDark();
@@ -520,10 +525,16 @@ public class OverlayHandler
         style.Colors[(int)ImGuiCol.TitleBgActive] = new Vector4(0.1f, 0.1f, 0.1f, 1f);
 
         // And then we scale by the monitor DPI
+        #if MACOS
+        // macOS works in points; a Retina display's extra pixels are given to
+        // ImGui as the framebuffer scale, each frame.
+        float mainScale = 1.0f;
+        #else
         var mon = (Monitors != null && SelectedMonitorIndex < Monitors.Count)
             ? Monitors[SelectedMonitorIndex]
             : GLFW.GetPrimaryMonitor();
         float mainScale = ImGuiImplGLFW.GetContentScaleForMonitor(Unsafe.BitCast<Hexa.NET.GLFW.GLFWmonitorPtr, Hexa.NET.ImGui.Backends.GLFW.GLFWmonitorPtr>(mon));
+        #endif
 
         style.ScaleAllSizes(mainScale);
         style.FontScaleDpi = mainScale;
@@ -586,6 +597,7 @@ public class OverlayHandler
             }
         }
 
+        #if !MACOS
         ImGuiImplGLFW.SetCurrentContext(imGuiContext);
         if (!ImGuiImplGLFW.InitForOpenGL(Unsafe.BitCast<GLFWwindowPtr, Hexa.NET.ImGui.Backends.GLFW.GLFWwindowPtr>(glfwWindow), true))
         {
@@ -593,12 +605,15 @@ public class OverlayHandler
             GLFW.Terminate();
             return false;
         }
+        #endif
 
         ImGuiImplOpenGL3.SetCurrentContext(imGuiContext);
         if (!ImGuiImplOpenGL3.Init(glslVersion))
         {
             Logger.Error(_("Failed to init ImGui Impl OpenGL3"));
+            #if !MACOS
             GLFW.Terminate();
+            #endif
             return false;
         }
 

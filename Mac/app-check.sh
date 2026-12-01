@@ -106,6 +106,8 @@ start_app 25 || fail "the app did not stay up when started without a shell envir
 REASON=""
 grep -qE "fatal error|Unhandled exception" "$APP_LOG" 2>/dev/null && REASON="the app logged a fatal error (see $APP_LOG)"
 [ -z "$REASON" ] && ! grep -qE "$GAME_FOUND" "$APP_LOG" 2>/dev/null && REASON="the app did not find the game (see $APP_LOG)"
+# The overlay draws one frame into a hidden window when it starts, then says this.
+[ -z "$REASON" ] && ! grep -q "The overlay is ready." "$APP_LOG" 2>/dev/null && REASON="the overlay did not start (see $APP_LOG)"
 stop_app || REASON="${REASON:-the app did not end within 10 seconds of being asked to}"
 # Ending the app any other way than by closing its window must still let go of
 # the truck's controls, or the game would keep the last steering value.

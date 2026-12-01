@@ -45,6 +45,12 @@ internal static class MacNative
 
     public static IntPtr Sel(string name) => sel_registerName(name);
 
+    // For giving a view of our own the few methods it needs.
+    [DllImport(ObjC)] public static extern IntPtr objc_allocateClassPair(IntPtr superclass, string name, nint extraBytes);
+    [DllImport(ObjC)] public static extern void objc_registerClassPair(IntPtr cls);
+    [DllImport(ObjC)] [return: MarshalAs(UnmanagedType.U1)]
+    public static extern bool class_addMethod(IntPtr cls, IntPtr selector, IntPtr implementation, string types);
+
     // objc_msgSend has no fixed signature; each shape that is used gets its own
     // declaration. On Apple Silicon structures of up to four doubles come back
     // through the same entry point as everything else.
@@ -66,6 +72,10 @@ internal static class MacNative
     [DllImport(ObjC, EntryPoint = "objc_msgSend")] public static extern void SendVoidInt(IntPtr receiver, IntPtr selector, nint a);
     [DllImport(ObjC, EntryPoint = "objc_msgSend")] public static extern void SendVoidUInt(IntPtr receiver, IntPtr selector, nuint a);
     [DllImport(ObjC, EntryPoint = "objc_msgSend")] public static extern void SendVoidRectBool(IntPtr receiver, IntPtr selector, CGRect a, byte b);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")] public static extern void SendVoidPointerInt(IntPtr receiver, IntPtr selector, IntPtr a, nint b);
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")] public static extern IntPtr SendInitFrame(IntPtr receiver, IntPtr selector, CGRect frame);
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")] public static extern IntPtr SendInitWindow(IntPtr receiver, IntPtr selector, CGRect contentRect, nuint styleMask, nuint backing, byte defer);
 
     public static IntPtr Send(IntPtr receiver, string selector) => Send(receiver, Sel(selector));
     public static bool Responds(IntPtr receiver, string selector)
