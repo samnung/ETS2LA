@@ -208,20 +208,20 @@ existing object by name and hands back something the readers can use with the
 least change to their code. Each reader gets a `MACOS` branch beside its
 existing two that calls the helper.
 
-- Preferred shape: P/Invoke `shm_open(name, O_RDWR, 0)`, wrap the descriptor
-  in a `SafeFileHandle`, and build a normal `MemoryMappedFile` from it, so the
-  readers keep their existing `MemoryMappedViewAccessor` code untouched.
-- Fallback if the runtime refuses a shared-memory descriptor: the helper maps
-  the memory itself with `mmap` and exposes the handful of operations the
-  readers use (read a byte range, write a bool, float or double, flush).
+- Shape, settled by a throwaway trial on the target Mac (2026-12-01): the
+  helper P/Invokes `shm_open` and `mmap` itself and exposes the mapping as an
+  `UnmanagedMemoryAccessor`, which has the same `ReadArray` and `Write` calls
+  the readers already use, plus a no-op `Flush`. Wrapping the descriptor in
+  .NET's own `MemoryMappedFile` was tried first and does not work: the runtime
+  rejects a shared-memory descriptor as unseekable.
+- The trial also showed an x86_64 process under Rosetta and the arm64 app
+  reading and writing the same 128-byte object correctly, which retires risk 4
+  below for the mechanism itself.
 - A missing object must surface as `FileNotFoundException`, because the
   readers' retry paths catch exactly that.
 - `shm_open` is variadic in C. Opening an existing object passes no mode that
   matters, which sidesteps the arm64 variadic calling-convention problem. Do
   not add a create path on the app side.
-
-Which shape works is unknown until tried. It is the first thing to find out,
-since it decides how much reader code changes.
 
 Plugin side: a macOS shared-memory object can be sized with `ftruncate` only
 once. A plugin that re-opens an object left behind by a crashed game would fail
@@ -336,7 +336,6 @@ upstream code the fork is built on.
 
 ## Left to the builder
 
-- The shape of the shared-memory helper (item 3), settled by a quick trial.
 - Exact file and type names for new Mac-only code.
 - CMake flags and deployment target for the dylibs.
 - How the scripts detect and invoke Bun through nix.
