@@ -39,7 +39,12 @@ internal static class Program
         // otherwise we might end up with weird bugs.
         VelopackApp.Build()
             .SetAutoApplyOnStartup(false)
-            #if DEBUG
+            #if MACOS
+            // The macOS build never updates itself, in any configuration.
+            .SetLocator(ETS2LA.Networking.Updates.MacUpdateLocator.Create(
+                System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "unknown"
+            ))
+            #elif DEBUG
             .SetLocator(new TestVelopackLocator(
                 appId: "ETS2LA",
                 version: "2026.8.1",
