@@ -91,6 +91,13 @@ public class OverlayHandler
             ? overlaySettings.MonitorIndex
             : 0;
 
+    #if MACOS
+    // The overlay doesn't run on macOS (yet), so GLFW is never initialized there
+    // and can't be asked about monitors.
+    public float OverlayWidth => 0;
+    public float OverlayHeight => 0;
+    public float OverlayMonitorRefreshRate => 60;
+    #else
     public float OverlayWidth => (MonitorModes != null && SelectedMonitorIndex < MonitorModes.Count)
         ? MonitorModes[SelectedMonitorIndex].Width
         : GLFW.GetVideoMode(GLFW.GetPrimaryMonitor()).Width;
@@ -100,6 +107,7 @@ public class OverlayHandler
     public float OverlayMonitorRefreshRate => (MonitorModes != null && SelectedMonitorIndex < MonitorModes.Count)
         ? MonitorModes[SelectedMonitorIndex].RefreshRate
         : GLFW.GetVideoMode(GLFW.GetPrimaryMonitor()).RefreshRate;
+    #endif
 
     private string glslVersion = "#version 150";
     private GLFWwindowPtr glfwWindow;
@@ -154,6 +162,16 @@ public class OverlayHandler
 
     private void RenderLoop()
     {
+        #if MACOS
+            // GLFW needs the main thread on macOS, which the UI window already owns,
+            // and the AR overlay needs camera data from ETS2LAPlugin that doesn't
+            // exist for macOS. So no overlay there for now.
+            Logger.Warn(_("The overlay is not available on macOS yet."));
+            Monitors = new();
+            MonitorModes = new();
+            AR = new ARRenderer(null); // null renderer, won't actually do anything
+            return;
+        #else
         if (overlaySettings.DisableOverlay)
         {
             Logger.Error(_("Overlay is disabled in settings, skipping initialization."));
@@ -313,6 +331,7 @@ public class OverlayHandler
         // Clean up and terminate GLFW
         GLFW.DestroyWindow(glfwWindow);
         GLFW.Terminate();
+        #endif
     }
 
     private void OnUIRender()

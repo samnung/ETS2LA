@@ -2,7 +2,7 @@ using System.Collections;
 
 #if WINDOWS
 using ETS2LA.Controls.Windows;
-#elif LINUX
+#elif LINUX || MACOS
 using ETS2LA.Controls.Linux;
 #endif
 
@@ -29,7 +29,7 @@ public class ControlsBackend : IControlsBackend
         }
         else
         {
-#if LINUX
+#if LINUX || MACOS
             _backend = new SDL3ControlsBackend();
 #endif
         }

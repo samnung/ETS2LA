@@ -77,7 +77,17 @@ public class SDL3ControlsBackend : IControlsBackend
                 _pendingKeyEvents.Add(e);
         };
 
+        #if MACOS
+            // On macOS the hook needs the Accessibility and Input Monitoring permissions.
+            // Without them the task fails, and an unobserved failure would take the whole app down.
+            _keyboardHook.RunAsync().ContinueWith(task =>
+            {
+                Logger.Warn(_("Keyboard bindings are unavailable. Grant Accessibility and Input Monitoring permission to the app that launched ETS2LA."));
+                task.Exception?.Handle(exception => true); // mark it as observed
+            }, TaskContinuationOptions.OnlyOnFaulted);
+        #else
         _keyboardHook.RunAsync();
+        #endif
     }
 
     private string SharpHookCodeToCharacter(SharpHook.Data.KeyCode keyCode)

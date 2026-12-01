@@ -100,7 +100,7 @@
         string controlIdStr = control.ControlId.ToString() ?? "Unbound";
         controlIdStr = controlIdStr.Replace(type, "").Trim();
         
-        #if LINUX
+        #if LINUX || MACOS
         if (type.StartsWith("Hat"))
         {
             int dirId = int.Parse(controlIdStr);

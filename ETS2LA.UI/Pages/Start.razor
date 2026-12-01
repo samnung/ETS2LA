@@ -19,6 +19,14 @@
         }
         #if WINDOWS
             Process.Start(path);
+        #elif MACOS
+            // On macOS the executable sits inside an .app bundle (Contents/MacOS/),
+            // and it's the bundle that has to be opened. Opening the bare executable
+            // would run it in a Terminal window.
+            string bundle = System.IO.Path.GetFullPath(System.IO.Path.Combine(path, "..", "..", ".."));
+            var open = new ProcessStartInfo("/usr/bin/open");
+            open.ArgumentList.Add(bundle);
+            Process.Start(open);
         #else
             Process.Start(new ProcessStartInfo
             {

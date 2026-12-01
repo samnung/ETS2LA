@@ -81,7 +81,13 @@ internal static class Program
             .AddOtlpExporter(options =>
             {
                 options.Protocol = OtlpExportProtocol.HttpProtobuf;
+                #if MACOS
+                // The macOS build is a local, modified build that the ETS2LA team doesn't support.
+                // It never reports to their servers, no matter what the telemetry setting says.
+                options.Endpoint = new Uri("http://localhost:4318/v1/traces");
+                #else
                 options.Endpoint = UserSettings.Current.IsTelemetryEnabled ? new Uri("https://otel.ets2la.com/v1/traces") : new Uri("http://localhost:4318/v1/traces");
+                #endif
             })
             .Build();
         
@@ -91,7 +97,13 @@ internal static class Program
             .AddOtlpExporter(options =>
             {
                 options.Protocol = OtlpExportProtocol.HttpProtobuf;
+                #if MACOS
+                // The macOS build is a local, modified build that the ETS2LA team doesn't support.
+                // It never reports to their servers, no matter what the telemetry setting says.
+                options.Endpoint = new Uri("http://localhost:4318/v1/metrics");
+                #else
                 options.Endpoint = UserSettings.Current.IsTelemetryEnabled ? new Uri("https://otel.ets2la.com/v1/metrics") : new Uri("http://localhost:4318/v1/metrics");
+                #endif
             })
             .Build();
 

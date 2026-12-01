@@ -32,6 +32,8 @@ public class UserInterface
 
             var baseDir = AppDomain.CurrentDomain.BaseDirectory;
             iconPath = Path.Combine(baseDir, "wwwroot", "favicon.ico");
+        #elif MACOS
+            iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot", "favicon.ico");
         #endif
 
         var appBuilder = PhotinoBlazorAppBuilder.CreateDefault(args);

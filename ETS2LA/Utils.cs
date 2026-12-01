@@ -52,6 +52,9 @@ static class Utils
         # if WINDOWS
             try { NativeMethods.MessageBox(IntPtr.Zero, errorMessage, "ETS2LA", 0x10); }
             catch { }
+        # elif MACOS
+            try { MacDialogs.ShowError(errorMessage); }
+            catch { }
         # else
             // zenity is a standard linux utility, at least that's what gemini told me...
             try { System.Diagnostics.Process.Start("zenity", $"--error --title=\"ETS2LA\" --text=\"{errorMessage.Replace("\"", "\\\"")}\""); }
@@ -77,6 +80,11 @@ static class Utils
             try {
                 int result = NativeMethods.MessageBox(IntPtr.Zero, message, "ETS2LA", 0x4 | 0x20); // MB_YESNO | MB_ICONQUESTION
                 if (result == 6) // ID_YES
+                    return;
+            } catch { }
+        # elif MACOS
+            try {
+                if (MacDialogs.AskYesNo(message))
                     return;
             } catch { }
         # else
@@ -106,6 +114,9 @@ static class Utils
             using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
             var principal = new System.Security.Principal.WindowsPrincipal(identity);
             return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        #elif MACOS
+            // "admin" is an ordinary account name on macOS, only root counts.
+            return Environment.UserName == "root";
         #else
             return Environment.UserName == "root" || Environment.UserName == "admin";
         #endif
@@ -188,6 +199,51 @@ static class Utils
     }
 }
 
+#if MACOS
+/// <summary>
+///  Native dialogs on macOS, shown through osascript. The text is passed as an
+///  argument and never pasted into the script, so it can contain anything.
+/// </summary>
+internal static class MacDialogs
+{
+    private static string? Run(string script, string message)
+    {
+        var info = new System.Diagnostics.ProcessStartInfo("/usr/bin/osascript")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        info.ArgumentList.Add("-e");
+        info.ArgumentList.Add("on run argv");
+        info.ArgumentList.Add("-e");
+        info.ArgumentList.Add(script);
+        info.ArgumentList.Add("-e");
+        info.ArgumentList.Add("end run");
+        info.ArgumentList.Add(message);
+
+        using var process = System.Diagnostics.Process.Start(info);
+        if (process == null)
+            return null;
+
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return output;
+    }
+
+    public static void ShowError(string message)
+    {
+        Run("display alert \"ETS2LA\" message (item 1 of argv) as critical", message);
+    }
+
+    public static bool AskYesNo(string message)
+    {
+        string? output = Run("display dialog (item 1 of argv) with title \"ETS2LA\" buttons {\"No\", \"Yes\"} default button \"No\"", message);
+        return output != null && output.Contains("button returned:Yes");
+    }
+}
+#endif
+
 internal static class NativeMethods
 {
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
@@ -211,7 +267,7 @@ public class MultiPoFileProvider : ILocalizationFileLocationProvider
             if (Directory.Exists(path))
             {
                 // And this points to the plugin's root directory
-                # if LINUX
+                # if LINUX || MACOS
                     var usedPath = path.EndsWith("/") ? path : path + "/";
                 # else
                     var usedPath = path.EndsWith("\\") ? path : path + "\\";
