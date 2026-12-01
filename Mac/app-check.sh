@@ -112,7 +112,21 @@ stop_app || REASON="${REASON:-the app did not end within 10 seconds of being ask
 [ -z "$REASON" ] && ! grep -q "Controls released." "$APP_LOG" 2>/dev/null && REASON="the app did not release the controls when it was asked to end (see $APP_LOG)"
 [ -z "$REASON" ] || fail "$REASON"
 
-# 2. A start with an empty home folder: no settings, no plugins, no log folder yet.
+# 2. An ordinary quit, the way the Dock and logging out do it: this goes through
+# AppKit, not through a signal, and must run ETS2LA's shutdown as well.
+start_app 20 || fail "the app did not stay up on its second start"
+QUIT_ERROR="$(/usr/bin/osascript -e 'with timeout of 15 seconds' -e 'tell application id "local.ets2la.mac" to quit' -e 'end timeout' 2>&1)" || true
+for _ in $(seq 1 20); do
+    pgrep -x ETS2LA >/dev/null || break
+    sleep 0.5
+done
+if pgrep -x ETS2LA >/dev/null; then
+    stop_app
+    fail "the app did not quit when asked to in the ordinary way (${QUIT_ERROR:-no error reported}). If macOS asked whether your terminal may control ETS2LA, allow it and run this again."
+fi
+grep -q "Controls released." "$APP_LOG" 2>/dev/null || fail "the app did not release the controls on an ordinary quit (see $APP_LOG)"
+
+# 3. A start with an empty home folder: no settings, no plugins, no log folder yet.
 EMPTY_HOME="$(mktemp -d -t ets2la-empty-home)"
 # Every real account has these; without them .NET does not know where application data goes.
 mkdir -p "$EMPTY_HOME/Library/Application Support" "$EMPTY_HOME/Library/Caches" "$EMPTY_HOME/Library/Preferences"

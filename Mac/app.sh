@@ -156,6 +156,10 @@ if [ -e "$DEST" ] && [ "$(requirement "$DEST")" != "$(requirement "$APP")" ]; th
     echo "macOS will ask for ETS2LA's permissions again: the app's signature identity changed."
 fi
 
+# Again, right before replacing: the build above takes a while, and an app
+# opened in the meantime would have its files replaced under it.
+refuse_while_running
+
 OLD=""
 if [ -e "$DEST" ]; then
     OLD="$(dirname "$DEST")/.ETS2LA-previous-$$.app"

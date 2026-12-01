@@ -51,7 +51,7 @@ Run them from anywhere, they change to the repository root themselves.
 |---|---|
 | `Mac/build.sh [Debug\|Release]` | Builds the app. |
 | `Mac/app.sh` | Builds `ETS2LA.app` and installs it to `/Applications`. `--uninstall` removes it. See "The app". |
-| `Mac/app-check.sh [--launch] <app>` | Checks a built `ETS2LA.app`: contents and signature; with `--launch` it also starts it twice. |
+| `Mac/app-check.sh [--launch] <app>` | Checks a built `ETS2LA.app`: contents and signature; with `--launch` it also starts and ends it three ways. |
 | `Mac/run.sh` | Builds and runs from the terminal, for development. |
 | `Mac/test.sh` | Runs the Mac tests. **Close the game and ETS2LA first**, see below. |
 | `Mac/smoke.sh` | Builds, starts the app for 25 seconds and checks it stays up, finds the game, and that the build does not contain the telemetry server's address. The app window opens while it runs. |
@@ -112,8 +112,11 @@ and the log in `~/Library/Application Support/ETS2LA` stay.
 `Mac/run.sh` still runs ETS2LA straight from the build folder. Use it while
 changing code; permissions then belong to your terminal again.
 
-`Mac/app-check.sh --launch` opens the app window twice for about twenty seconds
-each and starts a new log file, like any start of the app.
+`Mac/app-check.sh --launch` opens the app window three times for about twenty
+seconds each (ended by a signal, quit the ordinary way, started with an empty
+home folder) and starts a new log file, like any start of the app. The ordinary
+quit is requested from the terminal; if macOS asks whether the terminal may
+control ETS2LA, allow it.
 
 ## Installing the plugins into the game
 
