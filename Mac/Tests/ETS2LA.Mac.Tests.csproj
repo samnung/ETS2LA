@@ -22,4 +22,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- The SDK installer copies from Assets/SDKs next to the app. Give the tests the Mac builds. -->
+  <ItemGroup>
+    <Content Include="..\..\Assets\SDKs\**\Mac\**" Link="Assets\SDKs\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>
