@@ -1,0 +1,140 @@
+# ETS2LA on macOS (local fork)
+
+This folder holds everything that is specific to running ETS2LA on a Mac.
+
+**This is a private, local fork.** The ETS2LA project does not accept
+agent-written changes, and much of this was written with an AI agent. Never
+push this branch and never open a pull request or issue upstream from it. The
+branch's push address is set to `DISABLED` so an accidental `git push` fails.
+The ETS2LA team does not support this build, so please don't ask them for help
+with it either.
+
+## What works
+
+Stage one covers the app itself and the two game plugins that use the official
+SCS SDK:
+
+- ETS2LA builds and runs natively on Apple Silicon.
+- It finds Euro Truck Simulator 2 (and American Truck Simulator) in your Steam
+  library.
+- It installs the telemetry and controller plugins into the game.
+- It reads live telemetry and map data, and can steer, accelerate and brake.
+
+Not supported yet:
+
+- The in-game overlay.
+- Anything that needs `ets2la_plugin`: traffic, traffic lights, the navigation
+  route, the game camera, and direct ("modern") input. That plugin reads the
+  game's memory and has no macOS version.
+- Updating from inside the app. The fork is updated with git, see below.
+
+## Prerequisites
+
+- .NET 10 SDK (`global.json` pins it)
+- Xcode command line tools (`clang`, for the game plugins and test helpers)
+- CMake (only to rebuild the game plugins)
+- [Bun](https://bun.sh), or nix. The UI's build needs Bun; if it is not
+  installed, the scripts borrow it through `nix shell nixpkgs#bun`.
+
+## Scripts
+
+Run them from anywhere, they change to the repository root themselves.
+
+| Script | What it does |
+|---|---|
+| `Mac/build.sh [Debug\|Release]` | Builds the app. |
+| `Mac/run.sh` | Builds and runs the app. |
+| `Mac/test.sh` | Runs the Mac tests. **Close the game first**, see below. |
+| `Mac/smoke.sh` | Builds, starts the app for 25 seconds and checks it stays up, finds the game, and that the build does not contain the telemetry server's address. The app window opens while it runs. |
+| `Mac/plugins/build.sh <version>` | Builds the game plugins for a game version, for example `1.62`. |
+| `Mac/plugins/check.sh <folder>` | Checks a folder of built plugins without the game. |
+| `Mac/TestPlugin/install.sh` | Installs a small plugin that steers and drives for a few seconds, to check output. `--remove` removes it. |
+
+In VS Code there is a `build-mac` task and a `.NET Core Launch (console) -
+macOS` launch entry. They call `dotnet` directly, so Bun has to be on your
+`PATH` for those.
+
+### Tests and the game
+
+The tests create and remove the same shared memory names the game plugins use
+(`/SCSControls`, for example). Running them while the game is running with the
+plugins installed would cut ETS2LA off from the game until the game is
+restarted. `Mac/test.sh` refuses to start while `eurotrucks2` or `amtrucks` is
+running.
+
+## Installing the plugins into the game
+
+In ETS2LA, open Settings, SDK, and install. The files are copied from
+`Assets/SDKs/<game version>/Mac` to the `plugins` folder beside the game's
+executable:
+
+```
+~/Library/Application Support/Steam/steamapps/common/Euro Truck Simulator 2/
+    Euro Truck Simulator 2.app/Contents/MacOS/plugins/
+```
+
+The game shows an SDK notice the next time it starts. If Steam verifies the
+game files it may remove the plugins; install them again from the app.
+
+## Permissions
+
+Keyboard bindings use a global keyboard hook, which macOS only allows for apps
+with the **Accessibility** and **Input Monitoring** permissions (System
+Settings, Privacy & Security). Grant them to the program that launches ETS2LA:
+your terminal, Rider or VS Code. Without them ETS2LA still runs, logs one
+warning, and keyboard bindings do nothing.
+
+## A new game version
+
+The game plugins are built per game version. When the game updates (say to
+1.63):
+
+1. Pull upstream so the app knows the new version (next section).
+2. Run `Mac/plugins/build.sh 1.63`. It fetches the two plugin sources at the
+   commits pinned in the script, applies the patches in `Mac/plugins/patches`,
+   builds them, and writes `Assets/SDKs/1.63/Mac`.
+3. If upstream moved to newer plugin commits, update the commit ids in
+   `Mac/plugins/build.sh`. A patch that no longer applies has to be adjusted
+   by hand.
+4. Run `Mac/test.sh`. One test sends a steering value through the real
+   controller plugin and fails if the app and the plugin disagree about the
+   order of the inputs.
+
+## Taking upstream updates
+
+```
+git fetch origin
+git merge origin/main
+Mac/build.sh
+Mac/test.sh        # with the game closed
+Mac/smoke.sh
+```
+
+Changes to upstream files are kept small and sit in `#if MACOS` branches, but a
+merge can still conflict where upstream edits the same lines.
+
+After a merge, look for new platform-specific code upstream added. On a Mac
+`LINUX` is **not** defined, so anything inside `#if LINUX` does not run here:
+
+```
+git diff ORIG_HEAD HEAD | grep -nE "^\+.*(#\s*(if|elif).*(LINUX|WINDOWS)|OSPlatform\.|IsLinux|IsWindows)"
+```
+
+The build regenerates `ETS2LA.Translations/Localization/messages.pot`. Don't
+commit that; run `git checkout -- ETS2LA.Translations/Localization` first.
+
+## How it differs from the other platforms
+
+- **Build flag.** `MACOS` is defined on a Mac, and `LINUX` is not.
+- **Shared memory.** macOS has no `/dev/shm`. The plugins create POSIX shared
+  memory objects (`/SCSTelemetry`, `/SCSControls`) and the app opens them
+  through `ETS2LA.Game/Mac/MacSharedMemory.cs`. The app is arm64 and the game
+  runs as x86_64 under Rosetta; shared memory works across the two.
+- **Steering.** Without `ets2la_plugin`, steering and pedals go through the
+  controller plugin, which the game sees as a controller.
+- **Version number.** The app's version counts upstream commits only, so local
+  commits don't make it claim to be newer than the upstream code it contains.
+  The plugin catalogue uses that number to decide which plugins fit.
+- **Telemetry.** This build never reports usage or crashes to ETS2LA's servers,
+  whatever the setting in the app says. It still uses the plugin catalogue.
+- **Updates.** The app never offers or installs updates.

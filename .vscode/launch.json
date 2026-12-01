@@ -27,6 +27,17 @@
             }
         },
         {
+            "name": ".NET Core Launch (console) - macOS",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build-mac",
+            "program": "${workspaceFolder}/ETS2LA/bin/Debug/net10.0/ETS2LA",
+            "args": [],
+            "cwd": "${workspaceFolder}/ETS2LA/bin/Debug/net10.0",
+            "console": "integratedTerminal",
+            "stopAtEntry": false
+        },
+        {
             "name": ".NET Core Attach",
             "type": "coreclr",
             "request": "attach"
