@@ -4,6 +4,12 @@ using static ETS2LA.Translations.T;
 
 using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
+#if MACOS
+// macOS has no /dev/shm, the plugins use POSIX shared memory there instead.
+// MacSharedMemory has the same write calls as the accessor the other platforms use.
+using ETS2LA.Game.Mac;
+using MemoryMappedViewAccessor = ETS2LA.Game.Mac.MacSharedMemory;
+#endif
 
 namespace ETS2LA.Game.Output;
 
@@ -23,7 +29,14 @@ public class GameOutput
     private float TickRate = 1f / 60f;
 
     private Stopwatch SinceTriedMemoryAccess = new Stopwatch();
+    #if MACOS
+    // ETS2LAPlugin doesn't exist for macOS (yet), so there the legacy controller
+    // alone is enough. Steering and pedals go through it when modern is missing.
+    private bool MemoryAccessAvailable => legacyAccessor != null;
+    private readonly Stopwatch SinceReopenedMemory = Stopwatch.StartNew();
+    #else
     private bool MemoryAccessAvailable => legacyAccessor != null && modernAccessor != null;
+    #endif
     private bool IsReset = false;
 
     // Legacy uses a virtual controller provided through the SCSControls plugin. This
@@ -31,6 +44,7 @@ public class GameOutput
 
     string legacyMapName = "Local\\SCSControls";
     string legacyMapNameLinux = "/dev/shm/SCS/SCSControls";
+    string legacyMapNameMac = "/SCSControls";
     int legacyMapSize = 0;
     Dictionary<string, int> legacyShmOffsets = new Dictionary<string, int>();
     MemoryMappedFile? legacyMmf = null;
@@ -42,6 +56,7 @@ public class GameOutput
 
     string modernMapName = "Local\\ETS2LAPluginInput";
     string modernMapNameLinux = "/dev/shm/ETS2LAPluginInput";
+    string modernMapNameMac = "/ETS2LAPluginInput";
     int modernMapSize = 26;
     MemoryMappedFile? modernMmf = null;
     MemoryMappedViewAccessor? modernAccessor = null;
@@ -82,6 +97,9 @@ public class GameOutput
 
         try
         {
+            #if MACOS
+                OpenMemoryMac();
+            #else
             #if WINDOWS
                 legacyMmf = MemoryMappedFile.OpenExisting(legacyMapName);
                 modernMmf = MemoryMappedFile.OpenExisting(modernMapName);
@@ -91,6 +109,7 @@ public class GameOutput
             # endif
             legacyAccessor = legacyMmf.CreateViewAccessor(0, legacyMapSize, MemoryMappedFileAccess.Write);
             modernAccessor = modernMmf.CreateViewAccessor(0, modernMapSize, MemoryMappedFileAccess.ReadWrite);
+            #endif
         } 
         catch
         {
@@ -103,6 +122,59 @@ public class GameOutput
                                                   : _("Memory not available for output, please ensure the game is running and reinstall the SDK if necessary."));
         SinceTriedMemoryAccess.Restart();
     }
+
+    #if MACOS
+    private void OpenMemoryMac()
+    {
+        legacyAccessor = MacSharedMemory.OpenExisting(legacyMapNameMac, legacyMapSize, writable: true);
+
+        // Modern is optional on macOS, we can drive with just the legacy controller.
+        try { modernAccessor = MacSharedMemory.OpenExisting(modernMapNameMac, modernMapSize, writable: true); }
+        catch (FileNotFoundException) { modernAccessor = null; }
+    }
+
+    /// <summary>
+    ///  The plugins replace their shared memory when the game restarts, and unlike
+    ///  a file in /dev/shm we'd keep writing to the old one forever. So just like
+    ///  the SDK readers we open the memory again every now and then.
+    /// </summary>
+    private void ReopenMemoryMac()
+    {
+        var oldLegacy = legacyAccessor;
+        var oldModern = modernAccessor;
+        legacyAccessor = null;
+        modernAccessor = null;
+
+        try { OpenMemoryMac(); }
+        catch
+        {
+            // Game closed. The normal retry in TryOpenMemory takes over from here.
+            legacyAccessor = null;
+            modernAccessor = null;
+            SinceTriedMemoryAccess.Restart();
+        }
+
+        // A toggle (see ToggleBool) might still be holding the old mapping for a
+        // moment, so don't pull it out from under it.
+        Task.Delay(2000).ContinueWith(_ =>
+        {
+            oldLegacy?.Dispose();
+            oldModern?.Dispose();
+        });
+    }
+
+    private void ToggleBoolMac(string name)
+    {
+        // Capture the accessor now, the field can be swapped by ReopenMemoryMac
+        // before the task gets to run.
+        var accessor = legacyAccessor;
+        if (accessor == null)
+            return;
+
+        int offset = legacyShmOffsets[name];
+        Task.Run(() => ToggleBool(accessor, offset));
+    }
+    #endif
 
     public void OnControlEvent(ControlEvent controlEvent)
     {
@@ -204,7 +276,11 @@ public class GameOutput
                 {
                     bool boolValue = (bool)value;
                     if(boolValue && boolType == ControlBooleanType.TrueToToggle)
+                        #if MACOS
+                        ToggleBoolMac(prop.Name);
+                        #else
                         Task.Run(() => ToggleBool(legacyAccessor!, legacyShmOffsets[prop.Name]));
+                        #endif
                     else
                         WriteBool(legacyAccessor!, legacyShmOffsets[prop.Name], boolValue);
                 }
@@ -246,12 +322,29 @@ public class GameOutput
             // These || need to be added to silence warnings...
             // If someone knows how to make the compiler understand that MemoryAccessAvailable ensures
             // that the accessors are not null, then please tell me.
+            #if MACOS
+            if (!MemoryAccessAvailable || legacyAccessor == null)
+            #else
             if (!MemoryAccessAvailable || legacyAccessor == null || modernAccessor == null)
+            #endif
             {
                 TryOpenMemory();
                 tickTimer.Restart();
                 continue;
             }
+
+            #if MACOS
+            if (SinceReopenedMemory.Elapsed.TotalSeconds > 1.0)
+            {
+                SinceReopenedMemory.Restart();
+                ReopenMemoryMac();
+                if (legacyAccessor == null)
+                {
+                    tickTimer.Restart();
+                    continue;
+                }
+            }
+            #endif
 
             if(Channels.Count == 0)
             {
@@ -292,13 +385,27 @@ public class GameOutput
 
                 if(propName == "steering")
                 {
+                    #if MACOS
+                    if (modernAccessor == null)
+                    {
+                        // No ETS2LAPlugin, steer through the legacy controller instead.
+                        // The sign is flipped compared to modern, same as when upstream
+                        // last wrote steering to legacy (f0fc3dca).
+                        WriteFloat(legacyAccessor, legacyShmOffsets["steering"], -weightedValue);
+                        continue;
+                    }
+                    #endif
                     WriteFloat(modernAccessor, 0, weightedValue);
                     WriteBool(modernAccessor, 4, weightedValue != 0.0f);
                     WriteDouble(modernAccessor, 5, time);
                 }
                 else if (propName == "acceleration")
                 {
+                    #if MACOS
+                    if (GameSettings.Current.EnableModernOutputForPedals && modernAccessor != null)
+                    #else
                     if (GameSettings.Current.EnableModernOutputForPedals) 
+                    #endif
                     {
                         WriteFloat(modernAccessor, 13, weightedValue);
                         WriteBool(modernAccessor, 17, weightedValue != 0.0f);
@@ -324,7 +431,11 @@ public class GameOutput
                 }
             }
 
+            #if MACOS
+            modernAccessor?.Flush();
+            #else
             modernAccessor.Flush();
+            #endif
             legacyAccessor.Flush();
 
             curFrameFloats.Clear();

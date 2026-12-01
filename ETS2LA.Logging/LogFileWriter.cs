@@ -18,7 +18,7 @@ public class LogFileWriter
 
     public LogFileWriter()
     {
-        # if LINUX
+        # if LINUX || MACOS
             if (!Directory.Exists(Path.GetDirectoryName(logFilePath)))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(logFilePath) ?? throw new InvalidOperationException("Failed to get log file directory."));

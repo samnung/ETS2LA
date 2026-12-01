@@ -6,6 +6,12 @@ using static ETS2LA.Translations.T;
 using System.Numerics;
 using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
+#if MACOS
+// macOS has no /dev/shm, the plugins use POSIX shared memory there instead.
+// MacSharedMemory has the same read calls as the accessor the other platforms use.
+using ETS2LA.Game.Mac;
+using MemoryMappedViewAccessor = ETS2LA.Game.Mac.MacSharedMemory;
+#endif
 
 namespace ETS2LA.Game.SDK;
 
@@ -101,6 +107,7 @@ public class SemaphoreProvider
 
     string mmapName = "Local\\ETS2LASemaphore";
     string mmapNameLinux = "/dev/shm/ETS2LASemaphore";
+    string mmapNameMac = "/ETS2LASemaphore";
     int mmapSize = 1920;
 
     private MemoryMappedFile? _mmf;
@@ -155,6 +162,9 @@ public class SemaphoreProvider
 
         try
         {
+            #if MACOS
+                _accessor = MacSharedMemory.OpenExisting(mmapNameMac, mmapSize, writable: false);
+            #else
             #if WINDOWS
                 _mmf = MemoryMappedFile.OpenExisting(mmapName);
             # else
@@ -162,6 +172,7 @@ public class SemaphoreProvider
             # endif
 
             _accessor = _mmf.CreateViewAccessor(0, mmapSize, MemoryMappedFileAccess.Read);
+            #endif
             return true;
         }
         catch (FileNotFoundException)

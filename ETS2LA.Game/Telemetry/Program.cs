@@ -5,6 +5,12 @@ using ETS2LA.Logging;
 using static ETS2LA.Translations.T;
 
 using System.IO.MemoryMappedFiles;
+#if MACOS
+// macOS has no /dev/shm, the plugins use POSIX shared memory there instead.
+// MacSharedMemory has the same read calls as the accessor the other platforms use.
+using ETS2LA.Game.Mac;
+using MemoryMappedViewAccessor = ETS2LA.Game.Mac.MacSharedMemory;
+#endif
 using System.Numerics;
 using System.Diagnostics;
 
@@ -34,6 +40,7 @@ public class GameTelemetry
 
     string mmapName = "Local\\SCSTelemetry";
     string mmapNameLinux = "/dev/shm/SCSTelemetry";
+    string mmapNameMac = "/SCSTelemetry";
 
     int mmapSize = 32 * 1024;
     int stringSize = 64;
@@ -134,6 +141,9 @@ public class GameTelemetry
 
         try
         {
+            #if MACOS
+                accessor = MacSharedMemory.OpenExisting(mmapNameMac, mmapSize, writable: false);
+            #else
             #if WINDOWS
                 mmf = MemoryMappedFile.OpenExisting(mmapName);
             # else
@@ -141,6 +151,7 @@ public class GameTelemetry
             # endif
 
             accessor = mmf.CreateViewAccessor(0, mmapSize, MemoryMappedFileAccess.Read);
+            #endif
             return true;
         }
         catch (FileNotFoundException)

@@ -5,6 +5,12 @@ using static ETS2LA.Translations.T;
 
 using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
+#if MACOS
+// macOS has no /dev/shm, the plugins use POSIX shared memory there instead.
+// MacSharedMemory has the same read calls as the accessor the other platforms use.
+using ETS2LA.Game.Mac;
+using MemoryMappedViewAccessor = ETS2LA.Game.Mac.MacSharedMemory;
+#endif
 
 namespace ETS2LA.Game.SDK;
 
@@ -52,6 +58,7 @@ public class NavigationProvider
 
     string mmapName = "Local\\ETS2LARoute";
     string mmapNameLinux = "/dev/shm/ETS2LARoute";
+    string mmapNameMac = "/ETS2LARoute";
     int mmapSize = 96000;
 
     private MemoryMappedFile? _mmf;
@@ -101,6 +108,9 @@ public class NavigationProvider
 
         try
         {
+            #if MACOS
+                _accessor = MacSharedMemory.OpenExisting(mmapNameMac, mmapSize, writable: false);
+            #else
             #if WINDOWS
                 _mmf = MemoryMappedFile.OpenExisting(mmapName);
             # else
@@ -108,6 +118,7 @@ public class NavigationProvider
             # endif
 
             _accessor = _mmf.CreateViewAccessor(0, mmapSize, MemoryMappedFileAccess.Read);
+            #endif
             return true;
         }
         catch (FileNotFoundException)
