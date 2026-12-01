@@ -85,6 +85,60 @@ public class MacOverlayPlacementTests
     public void The_mouse_is_reported_from_the_windows_top_left()
         => Assert.Equal((100f, 50f), MacOverlayPlacement.MouseInWindow(728, 1055, new MacRect(628, 553, 800, 552)));
 
+    [Theory]
+    [InlineData(false, false, false, "GameNotRunning")]
+    [InlineData(false, true, true, "GameNotRunning")]
+    [InlineData(true, false, true, "GameNotInFront")]
+    [InlineData(true, false, false, "GameNotInFront")]
+    [InlineData(true, true, false, "GameHasNoWindow")]
+    [InlineData(true, true, true, "Showing")]
+    public void Why_the_overlay_is_hidden_is_known(bool running, bool front, bool hasWindow, string expected)
+        => Assert.Equal(expected, MacOverlayPlacement.State(running, front, hasWindow ? new MacRect(0, 0, 10, 10) : null).ToString());
+
+    [Fact]
+    public void A_full_screen_window_starts_at_the_screens_top_left()
+        => Assert.Equal((0f, 0f), MacOverlayPlacement.WindowOffsetInScreen(new MacRect(0, 0, 2056, 1329), new MacRect(0, 0, 2056, 1329)));
+
+    [Fact]
+    public void A_smaller_window_is_placed_inside_the_screens_coordinates()
+        => Assert.Equal((628f, 224f), MacOverlayPlacement.WindowOffsetInScreen(new MacRect(628, 553, 800, 552), new MacRect(0, 0, 2056, 1329)));
+
+    [Fact]
+    public void A_window_on_another_display_is_placed_relative_to_that_display()
+        => Assert.Equal((100f, 50f), MacOverlayPlacement.WindowOffsetInScreen(new MacRect(-1820, 1559, 800, 800), new MacRect(-1920, 1329, 1920, 1080)));
+
+    // The interaction control: (interacting, latched) after a key event.
+    [Fact]
+    public void A_press_toggles_interaction_once_until_the_key_is_released()
+    {
+        var state = MacOverlayPlacement.NextInteraction(false, false, keyDown: true, isToggle: true, shown: true);
+        Assert.Equal((true, true), state);
+        state = MacOverlayPlacement.NextInteraction(state.Interacting, state.Latched, keyDown: true, isToggle: true, shown: true);
+        Assert.Equal((true, true), state);
+        state = MacOverlayPlacement.NextInteraction(state.Interacting, state.Latched, keyDown: false, isToggle: true, shown: true);
+        Assert.Equal((true, false), state);
+        state = MacOverlayPlacement.NextInteraction(state.Interacting, state.Latched, keyDown: true, isToggle: true, shown: true);
+        Assert.Equal((false, true), state);
+    }
+
+    [Fact]
+    public void Held_interaction_follows_the_key()
+    {
+        Assert.Equal((true, false), MacOverlayPlacement.NextInteraction(false, false, keyDown: true, isToggle: false, shown: true));
+        Assert.Equal((false, false), MacOverlayPlacement.NextInteraction(true, false, keyDown: false, isToggle: false, shown: true));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_key_does_nothing_while_the_overlay_is_hidden(bool isToggle)
+    {
+        // Right Option is a typing key on many layouts. Typing in another app
+        // must not leave the game dimmed and the mouse taken on return.
+        Assert.Equal((false, false), MacOverlayPlacement.NextInteraction(false, false, keyDown: true, isToggle, shown: false));
+        Assert.Equal((false, false), MacOverlayPlacement.NextInteraction(true, true, keyDown: false, isToggle, shown: false));
+    }
+
     [Fact]
     public void Both_games_are_looked_for_by_process_name()
         => Assert.Equal(new[] { "eurotrucks2", "amtrucks" }, MacOverlayPlacement.GameProcessNames);

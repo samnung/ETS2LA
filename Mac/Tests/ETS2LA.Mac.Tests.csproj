@@ -13,6 +13,7 @@
        one file of it that is tested, which depends on nothing, is compiled in directly. -->
   <ItemGroup>
     <Compile Include="..\..\ETS2LA.UI\Mac\MacMenuLayout.cs" Link="Linked\MacMenuLayout.cs" />
+    <Compile Include="..\..\ETS2LA.UI\Mac\MacUiRefresh.cs" Link="Linked\MacUiRefresh.cs" />
   </ItemGroup>
 
   <!-- The overlay project is not referenced either (it would pull in the overlay's

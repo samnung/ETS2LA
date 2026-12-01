@@ -10,6 +10,15 @@ internal readonly record struct MacRect(double X, double Y, double Width, double
 /// </summary>
 internal readonly record struct MacWindowInfo(int WindowNumber, int OwnerPid, int Layer, bool OnScreen, MacRect Bounds);
 
+/// <summary> Whether the overlay is on screen, and if not, why not. </summary>
+internal enum MacOverlayState
+{
+    Showing,
+    GameNotRunning,
+    GameNotInFront,
+    GameHasNoWindow,
+}
+
 /// <summary>
 ///  Where the overlay goes on macOS and when it shows. On the other platforms the
 ///  overlay covers a monitor and is always there; on macOS it covers the game's
@@ -51,6 +60,37 @@ internal static class MacOverlayPlacement
 
     public static bool ShouldShow(bool gameIsFrontApp, MacRect? gameWindow) => gameIsFrontApp && gameWindow != null;
 
+    /// <summary> The same decision as ShouldShow, with the reason when the answer is no. </summary>
+    public static MacOverlayState State(bool gameRunning, bool gameIsFrontApp, MacRect? gameWindow)
+    {
+        if (!gameRunning) return MacOverlayState.GameNotRunning;
+        if (!gameIsFrontApp) return MacOverlayState.GameNotInFront;
+        if (gameWindow == null) return MacOverlayState.GameHasNoWindow;
+        return MacOverlayState.Showing;
+    }
+
+    /// <summary>
+    ///  The interaction control after a key event: whether the overlay takes the
+    ///  mouse, and (for the toggle setting) whether this press has been counted
+    ///  already. While the overlay is hidden the key does nothing and interaction
+    ///  is off: the key is a typing key on many keyboard layouts, and typing in
+    ///  another app must not leave the game dimmed with its mouse taken.
+    /// </summary>
+    public static (bool Interacting, bool Latched) NextInteraction(bool interacting, bool latched, bool keyDown, bool isToggle, bool shown)
+    {
+        if (!shown)
+            return (false, false);
+
+        if (!isToggle)
+            return (keyDown, false);
+
+        if (keyDown && !latched)
+            return (!interacting, true);
+        if (!keyDown && latched)
+            return (interacting, false);
+        return (interacting, latched);
+    }
+
     /// <summary> A hidden overlay must never take clicks meant for whatever is on screen instead. </summary>
     public static bool AcceptsMouse(bool interacting, bool shown) => interacting && shown;
 
@@ -86,6 +126,16 @@ internal static class MacOverlayPlacement
         double windowTop = windowCocoa.Y + windowCocoa.Height;
         return Math.Clamp(windowTop - stripBottom, 0, Math.Max(0, safeAreaTop));
     }
+
+    /// <summary>
+    ///  Where the window's top-left corner is inside its screen, counted from the
+    ///  screen's top-left corner with y growing downwards. Panels are positioned
+    ///  in the screen's coordinates, so that a window that changes size (the game
+    ///  shows a small launch window before it goes full screen) does not push
+    ///  them around; the window shows the part of the screen it covers.
+    /// </summary>
+    public static (float X, float Y) WindowOffsetInScreen(MacRect windowCocoa, MacRect screenCocoa)
+        => MouseInWindow(windowCocoa.X, windowCocoa.Y + windowCocoa.Height, screenCocoa);
 
     /// <summary>
     ///  The mouse as ImGui wants it: from the window's top-left corner, y growing

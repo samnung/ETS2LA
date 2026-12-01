@@ -148,6 +148,11 @@ public class OverlayHandler
     private void HandleInput(object sender, ControlChangeEventArgs e)
     {
         bool b = (bool)e.NewValue;
+        #if MACOS
+        // The same rules, plus one: the key does nothing while the overlay is hidden.
+        (isInteracting, hasInteracted) = Mac.MacOverlayPlacement.NextInteraction(
+            isInteracting, hasInteracted, b, overlaySettings.OverlayInteractionIsToggle, macShown);
+        #else
         if (overlaySettings.OverlayInteractionIsToggle)
         {
             if (b && !hasInteracted)
@@ -165,6 +170,7 @@ public class OverlayHandler
             if (b == isInteracting) { return; }
             isInteracting = b;
         }
+        #endif
     }
 
     private void RenderLoop()
@@ -343,8 +349,9 @@ public class OverlayHandler
         {
             ImGui.Begin(_("Interaction Mode"), ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoBackground);
             #if MACOS
-            // Below the strip the notch cuts into, or the notch would hide this list.
-            ImGui.SetWindowPos(new Vector2(OverlayWidth / 2 - 60, 10 + macTopInset), ImGuiCond.Always);
+            // In the middle of the part of the screen the overlay covers, and below
+            // the strip the notch cuts into, or the notch would hide this list.
+            ImGui.SetWindowPos(new Vector2(macViewX + macViewWidth / 2 - 60, macViewY + 10 + macTopInset), ImGuiCond.Always);
             #else
             ImGui.SetWindowPos(new Vector2(OverlayWidth / 2 - 60, 10), ImGuiCond.Always);
             #endif
@@ -378,7 +385,7 @@ public class OverlayHandler
         }
 
         #if MACOS
-        ImGui.SetNextWindowPos(new Vector2(OverlayWidth - 10, 10 + macTopInset), ImGuiCond.Always, new Vector2(1f, 0f));
+        ImGui.SetNextWindowPos(new Vector2(macViewX + macViewWidth - 10, macViewY + 10 + macTopInset), ImGuiCond.Always, new Vector2(1f, 0f));
         #else
         ImGui.SetNextWindowPos(new Vector2(OverlayWidth - 10, 10), ImGuiCond.Always, new Vector2(1f, 0f));
         #endif

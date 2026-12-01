@@ -151,7 +151,15 @@ if pgrep -x ETS2LA >/dev/null; then
     fail "the app did not quit when asked to in the ordinary way (${QUIT_ERROR:-no error reported}). If macOS asked whether your terminal may control ETS2LA, allow it and run this again."
 fi
 grep -q "Controls released." "$APP_LOG" 2>/dev/null || fail "the app did not release the controls on an ordinary quit (see $APP_LOG)"
+# Nothing can be the front app while the screen is locked.
+if [ -n "$OVERLAY_REASON" ] && /usr/bin/lsappinfo info -only name "$(/usr/bin/lsappinfo front)" 2>/dev/null | grep -q '"loginwindow"'; then
+    OVERLAY_REASON="the screen is locked, so the overlay could not be shown. Unlock it and run this again."
+fi
 [ -z "$OVERLAY_REASON" ] || fail "$OVERLAY_REASON"
+# Panels keep their place between runs only if the overlay can write its layout
+# file. Its default place is the working directory, which an app started from
+# Finder cannot write to.
+[ -s "$HOME/Library/Application Support/ETS2LA/imgui.ini" ] || fail "the overlay did not save where its panels are ($HOME/Library/Application Support/ETS2LA/imgui.ini is missing or empty)"
 
 # 3. A start with an empty home folder: no settings, no plugins, no log folder yet.
 EMPTY_HOME="$(mktemp -d -t ets2la-empty-home)"

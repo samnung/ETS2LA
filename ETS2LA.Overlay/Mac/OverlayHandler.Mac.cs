@@ -31,15 +31,29 @@ public partial class OverlayHandler
 {
     private MacOverlayWindow? macWindow;
 
-    // The overlay's size in points, and what goes with it. Read by OverlayWidth,
-    // OverlayHeight and OverlayMonitorRefreshRate.
+    // Panels are positioned in the coordinates of the screen the game is on, in
+    // points from its top-left corner, like on the other platforms where the
+    // overlay covers a monitor. These are that screen's size, read by
+    // OverlayWidth and OverlayHeight, and what goes with it.
     private float macWidth;
     private float macHeight;
     private float macRefreshRate = 60;
+    private MacRect macScreenFrame;
+    // The overlay's window covers the game's window, which is all of that screen
+    // in full screen and a part of it otherwise (the game's launch window, or
+    // the game in a window). This is the part, in the same coordinates.
+    private float macViewX;
+    private float macViewY;
+    private float macViewWidth;
+    private float macViewHeight;
     // How far things pinned to the top edge are moved down to clear the notch.
     private float macTopInset;
     // Pixels per point of the display the overlay is on.
     private float macScale = 1;
+    // Read by the interaction control, which is called from the input thread.
+    private volatile bool macShown;
+    // Kept for as long as the app runs: ImGui holds on to the pointer.
+    private IntPtr macIniPath;
 
     private readonly Stopwatch macClock = Stopwatch.StartNew();
     private double macLastFrameAt;
@@ -66,13 +80,22 @@ public partial class OverlayHandler
                 if (!InitImGui())
                     throw new InvalidOperationException("ImGui could not be set up.");
 
+                MacUseSettingsFolder();
+
                 // One whole frame into the window while it is still hidden: if
                 // ImGui, the renderer or the context cannot work, this is where
                 // it shows, before anything is put over the game. It also creates
                 // the road-drawing renderer, which plugins register with as soon
                 // as they are enabled, long before the game may be in front.
-                macWidth = (float)macWindow.Frame.Width;
-                macHeight = (float)macWindow.Frame.Height;
+                //
+                // Panels take their starting positions from the overlay's size the
+                // first time they are drawn, so this frame already uses a screen's
+                // size, not some small placeholder.
+                List<MacScreen> screens = MacSystem.Screens();
+                if (screens.Count == 0)
+                    throw new InvalidOperationException("macOS reports no display.");
+                macWindow.SetFrame(screens[0].Frame);
+                MacUseScreen(screens[0], screens[0].Frame);
                 MacDrawFrame(interacting: false);
             });
         }
@@ -107,6 +130,8 @@ public partial class OverlayHandler
             : new[] { follow.Trim() };
 
         bool shown = false;
+        MacOverlayState? reported = null;
+        (float, float, float, float) reportedView = default;
         bool visibilityReported = true;
         double shownAt = 0;
         double nextPlacementAt = 0;
@@ -123,26 +148,59 @@ public partial class OverlayHandler
             {
                 nextPlacementAt = start + 1000;
                 bool wasShown = shown;
+                MacOverlayState state = shown ? MacOverlayState.Showing : reported ?? MacOverlayState.GameNotRunning;
                 try
                 {
                     List<int> pids = MacSystem.PidsOf(processNames);
-                    MacMainThread.Run(() => shown = MacPlaceWindow(pids, wasShown));
+                    MacMainThread.Run(() => state = MacPlaceWindow(pids, wasShown));
                 }
                 catch (Exception ex)
                 {
                     Logger.Error(_("Error placing the overlay: {0}", ex.Message));
                 }
 
-                if (shown && !wasShown)
+                shown = state == MacOverlayState.Showing;
+                macShown = shown;
+                if (!shown)
                 {
-                    Logger.Info(_("The overlay is showing over the game ({0} x {1} points, scale {2}).",
-                        ((int)macWidth).ToString(), ((int)macHeight).ToString(), macScale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
-                    shownAt = start;
-                    visibilityReported = false;
+                    // See MacOverlayPlacement.NextInteraction.
+                    isInteracting = false;
+                    hasInteracted = false;
                 }
-                else if (!shown && wasShown)
+
+                // Said once per change, and again when the game's window changes
+                // (it goes from a small launch window to full screen).
+                var view = (macViewX, macViewY, macViewWidth, macViewHeight);
+                if (state != reported || (shown && view != reportedView))
                 {
-                    Logger.Info(_("The overlay is hidden: the game is not in front."));
+                    var culture = System.Globalization.CultureInfo.InvariantCulture;
+                    switch (state)
+                    {
+                        case MacOverlayState.Showing:
+                            Logger.Info(_("The overlay is showing over the game ({0} x {1} points at {2},{3}; screen {4} x {5}, scale {6}; top inset {7}).",
+                                ((int)macViewWidth).ToString(culture), ((int)macViewHeight).ToString(culture),
+                                ((int)macViewX).ToString(culture), ((int)macViewY).ToString(culture),
+                                ((int)macWidth).ToString(culture), ((int)macHeight).ToString(culture),
+                                macScale.ToString("0.##", culture), ((int)macTopInset).ToString(culture)));
+                            break;
+                        case MacOverlayState.GameNotRunning:
+                            Logger.Info(_("The overlay is hidden: the game is not running."));
+                            break;
+                        case MacOverlayState.GameNotInFront:
+                            Logger.Info(_("The overlay is hidden: the game is not in front."));
+                            break;
+                        case MacOverlayState.GameHasNoWindow:
+                            Logger.Info(_("The overlay is hidden: the game has no window on screen."));
+                            break;
+                    }
+
+                    if (shown && !wasShown)
+                    {
+                        shownAt = start;
+                        visibilityReported = false;
+                    }
+                    reported = state;
+                    reportedView = view;
                 }
             }
 
@@ -213,17 +271,18 @@ public partial class OverlayHandler
 
     /// <summary>
     ///  Puts the overlay's window over the game's, or hides it. Main thread only.
-    ///  Returns whether the overlay is shown now.
+    ///  Returns whether the overlay is shown now, and if not, why not.
     /// </summary>
-    private bool MacPlaceWindow(List<int> gamePids, bool wasShown)
+    private MacOverlayState MacPlaceWindow(List<int> gamePids, bool wasShown)
     {
         MacOverlayWindow window = macWindow!;
         MacRect? game = MacOverlayPlacement.GameWindow(MacSystem.ListWindows(), gamePids, window.WindowNumber);
         List<MacScreen> screens = MacSystem.Screens();
-        bool show = screens.Count > 0
-            && MacOverlayPlacement.ShouldShow(gamePids.Contains(MacSystem.FrontAppPid()), game);
+        MacOverlayState state = screens.Count == 0
+            ? MacOverlayState.GameHasNoWindow
+            : MacOverlayPlacement.State(gamePids.Count > 0, gamePids.Contains(MacSystem.FrontAppPid()), game);
 
-        if (!show)
+        if (state != MacOverlayState.Showing)
         {
             if (wasShown)
             {
@@ -231,7 +290,7 @@ public partial class OverlayHandler
                 window.AcceptsMouse = false;
                 window.Hide();
             }
-            return false;
+            return state;
         }
 
         // The primary screen's height turns the window list's coordinates into Cocoa's.
@@ -239,16 +298,45 @@ public partial class OverlayHandler
         if (frame != window.Frame)
             window.SetFrame(frame);
 
-        MacScreen screen = screens[MacOverlayPlacement.ScreenFor(frame, screens.Select(s => s.Frame).ToList())];
-        macWidth = (float)frame.Width;
-        macHeight = (float)frame.Height;
-        macScale = (float)screen.Scale;
-        macRefreshRate = screen.RefreshRate;
-        macTopInset = (float)MacOverlayPlacement.TopInset(frame, screen.Frame, screen.SafeAreaTop);
+        MacUseScreen(screens[MacOverlayPlacement.ScreenFor(frame, screens.Select(s => s.Frame).ToList())], frame);
 
         if (!wasShown)
             window.Show();
-        return true;
+        return MacOverlayState.Showing;
+    }
+
+    /// <summary> Takes over the screen's measurements and where the window sits in it. </summary>
+    private void MacUseScreen(MacScreen screen, MacRect windowFrame)
+    {
+        macScreenFrame = screen.Frame;
+        macWidth = (float)screen.Frame.Width;
+        macHeight = (float)screen.Frame.Height;
+        macScale = (float)screen.Scale;
+        macRefreshRate = screen.RefreshRate;
+        (macViewX, macViewY) = MacOverlayPlacement.WindowOffsetInScreen(windowFrame, screen.Frame);
+        macViewWidth = (float)windowFrame.Width;
+        macViewHeight = (float)windowFrame.Height;
+        macTopInset = (float)MacOverlayPlacement.TopInset(windowFrame, screen.Frame, screen.SafeAreaTop);
+    }
+
+    /// <summary>
+    ///  Where ImGui keeps the panels' positions between runs. Its default is a
+    ///  file in the working directory, which for an app started from Finder is
+    ///  the root of the disk and cannot be written.
+    /// </summary>
+    private unsafe void MacUseSettingsFolder()
+    {
+        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (string.IsNullOrEmpty(appData))
+            return;
+
+        string folder = Path.Combine(appData, "ETS2LA");
+        Directory.CreateDirectory(folder);
+        macIniPath = System.Runtime.InteropServices.Marshal.StringToCoTaskMemUTF8(Path.Combine(folder, "imgui.ini"));
+        io.IniFilename = (byte*)macIniPath;
+        // Written a second after a panel is moved, not five: nothing is written
+        // when the app quits, the main thread is busy quitting then.
+        io.IniSavingRate = 1.0f;
     }
 
     private void MacDisposeWindow()
@@ -270,6 +358,8 @@ public partial class OverlayHandler
         var (pixelsWide, pixelsHigh) = window.FramebufferSize;
         float width = Math.Max(1, macWidth);
         float height = Math.Max(1, macHeight);
+        float viewWidth = Math.Max(1, macViewWidth);
+        float viewHeight = Math.Max(1, macViewHeight);
 
         double now = macClock.Elapsed.TotalSeconds;
         float elapsed = (float)(now - macLastFrameAt);
@@ -278,14 +368,14 @@ public partial class OverlayHandler
         io.DisplaySize = new Vector2(width, height);
         // Points to pixels: 2 on a Retina display. Read every frame, the window
         // can move to another display or the display's scale can change.
-        io.DisplayFramebufferScale = new Vector2(pixelsWide / width, pixelsHigh / height);
+        io.DisplayFramebufferScale = new Vector2(pixelsWide / viewWidth, pixelsHigh / viewHeight);
         io.DeltaTime = elapsed > 0 && elapsed < 1 ? elapsed : 1f / 60f;
 
         if (interacting)
         {
             bgOpacityTarget = 0.5f;
             var (mouseX, mouseY) = window.MouseLocation();
-            var (x, y) = MacOverlayPlacement.MouseInWindow(mouseX, mouseY, window.Frame);
+            var (x, y) = MacOverlayPlacement.MouseInWindow(mouseX, mouseY, macScreenFrame);
             io.AddMousePosEvent(x, y);
             int buttons = window.PressedButtons();
             io.AddMouseButtonEvent(0, (buttons & 1) != 0);
@@ -328,6 +418,12 @@ public partial class OverlayHandler
 
         ImGui.Render();
 
+        // ImGui laid everything out in the screen's coordinates. The window shows
+        // the part of the screen it covers: all of it when the game is full screen.
+        var drawData = ImGui.GetDrawData();
+        drawData.DisplayPos = new Vector2(macViewX, macViewY);
+        drawData.DisplaySize = new Vector2(viewWidth, viewHeight);
+
         gl.ClearColor(0f, 0f, 0f, bgOpacityTarget);
         gl.Clear(GLClearBufferMask.ColorBufferBit);
 
@@ -339,7 +435,7 @@ public partial class OverlayHandler
             Logger.Error(_("Error in AR OpenGL pass: {0}", ex.Message));
         }
 
-        ImGuiImplOpenGL3.RenderDrawData(ImGui.GetDrawData());
+        ImGuiImplOpenGL3.RenderDrawData(drawData);
         window.SwapBuffers();
     }
 }

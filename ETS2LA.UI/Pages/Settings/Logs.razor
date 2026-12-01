@@ -36,7 +36,12 @@
             {
                 logs.Add(new LogEntry { Level = log.Item1, Message = log.Item2 });
                 ScrollPending = true;
+                #if MACOS
+                // This runs inside the logger's lock, and must not wait for the main thread there.
+                ETS2LA.UI.Mac.MacUiRefresh.Later(() => InvokeAsync(StateHasChanged));
+                #else
                 InvokeAsync(StateHasChanged);
+                #endif
             };
         }
     }
