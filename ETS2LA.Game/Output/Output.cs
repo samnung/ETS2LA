@@ -88,7 +88,13 @@ public class GameOutput
         legacyMapSize = offset;
 
         #if MACOS
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => ReleaseOutputs();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => ReleaseOutputsOnExit();
+        // A signal (kill, log out, shut down) ends the process without the event
+        // above ever being raised, so the signals are listened for as well. The
+        // process still ends afterwards: the handler does not cancel the signal.
+        foreach (var signal in new[] { System.Runtime.InteropServices.PosixSignal.SIGTERM, System.Runtime.InteropServices.PosixSignal.SIGINT,
+                                       System.Runtime.InteropServices.PosixSignal.SIGHUP, System.Runtime.InteropServices.PosixSignal.SIGQUIT })
+            exitSignals.Add(System.Runtime.InteropServices.PosixSignalRegistration.Create(signal, _ => ReleaseOutputsOnExit()));
         #endif
 
         SinceTriedMemoryAccess.Start();
@@ -136,6 +142,17 @@ public class GameOutput
     }
 
     #if MACOS
+    // Kept alive for as long as the app runs.
+    private readonly List<System.Runtime.InteropServices.PosixSignalRegistration> exitSignals = new();
+
+    private void ReleaseOutputsOnExit()
+    {
+        ReleaseOutputs();
+        // The log is only written out every few seconds; without this the last
+        // lines, the one from above included, are lost when the process is ended.
+        ETS2LA.Logging.LogFileWriter.Current.Save();
+    }
+
     /// <summary>
     ///  Centres the steering and lets go of every other control, and stops writing
     ///  for good. Used when the app exits or hits a fatal error, otherwise the game
@@ -143,6 +160,10 @@ public class GameOutput
     /// </summary>
     public void ReleaseOutputs()
     {
+        // Logged once, so that a look at the log shows the controls were let go
+        // on every way out of the app (window close, signal, Dock > Quit).
+        if (!outputsReleased)
+            Logger.Info("Controls released.");
         outputsReleased = true;
 
         // Give a frame that's already underway the time to finish, so it can't

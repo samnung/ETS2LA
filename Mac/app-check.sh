@@ -107,6 +107,9 @@ REASON=""
 grep -qE "fatal error|Unhandled exception" "$APP_LOG" 2>/dev/null && REASON="the app logged a fatal error (see $APP_LOG)"
 [ -z "$REASON" ] && ! grep -qE "$GAME_FOUND" "$APP_LOG" 2>/dev/null && REASON="the app did not find the game (see $APP_LOG)"
 stop_app || REASON="${REASON:-the app did not end within 10 seconds of being asked to}"
+# Ending the app any other way than by closing its window must still let go of
+# the truck's controls, or the game would keep the last steering value.
+[ -z "$REASON" ] && ! grep -q "Controls released." "$APP_LOG" 2>/dev/null && REASON="the app did not release the controls when it was asked to end (see $APP_LOG)"
 [ -z "$REASON" ] || fail "$REASON"
 
 # 2. A start with an empty home folder: no settings, no plugins, no log folder yet.
