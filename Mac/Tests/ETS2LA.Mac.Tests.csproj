@@ -15,6 +15,13 @@
     <Compile Include="..\..\ETS2LA.UI\Mac\MacMenuLayout.cs" Link="Linked\MacMenuLayout.cs" />
   </ItemGroup>
 
+  <!-- The overlay project is not referenced either (it would pull in the overlay's
+       native libraries); the files of it that are tested here need only the base
+       library and macOS itself. -->
+  <ItemGroup>
+    <Compile Include="..\..\ETS2LA.Overlay\Mac\MacOverlayPlacement.cs" Link="Linked\MacOverlayPlacement.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
