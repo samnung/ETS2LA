@@ -53,6 +53,11 @@ static class Utils
             try { NativeMethods.MessageBox(IntPtr.Zero, errorMessage, "ETS2LA", 0x10); }
             catch { }
         # elif MACOS
+            // The dialog below blocks until it's dismissed. Let go of the truck's
+            // controls first, the legacy controller would keep steering otherwise.
+            try { ETS2LA.Game.Output.GameOutput.Current.ReleaseOutputs(); }
+            catch { }
+
             try { MacDialogs.ShowError(errorMessage); }
             catch { }
         # else

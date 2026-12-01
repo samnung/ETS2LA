@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\ETS2LA.Game\ETS2LA.Game.csproj" />
     <ProjectReference Include="..\..\ETS2LA.Networking\ETS2LA.Networking.csproj" />
+    <ProjectReference Include="..\TestPlugin\MacOutputTest.csproj" />
   </ItemGroup>
 
   <ItemGroup>

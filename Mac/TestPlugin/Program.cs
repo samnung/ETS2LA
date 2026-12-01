@@ -48,28 +48,49 @@ namespace MacOutputTest
             _sinceEnabled.Restart();
         }
 
+        /// <summary>
+        ///  What to send a given number of seconds after the plugin was enabled,
+        ///  or null once the sequence is over.
+        /// </summary>
+        public static ControlVariables? CommandAt(double seconds)
+        {
+            if (seconds < DriveSeconds)
+            {
+                float steering = SteeringAmplitude * (float)Math.Sin(2 * Math.PI * seconds / SteeringPeriodSeconds);
+                return new ControlVariables { steering = steering, aforward = 0.3f };
+            }
+
+            // Braking is a negative "aforward". ETS2LA folds both pedal fields into one
+            // acceleration value, so a positive "abackward" would accelerate instead.
+            if (seconds < DriveSeconds + BrakeSeconds)
+                return new ControlVariables { steering = 0f, aforward = -0.5f };
+
+            return null;
+        }
+
         public override void Tick()
         {
             double seconds = _sinceEnabled.Elapsed.TotalSeconds;
+            ControlVariables? command = CommandAt(seconds);
+
+            if (command == null)
+            {
+                // Sending nothing lets the channel time out, and ETS2LA resets its outputs.
+                SetPhase("done: sending nothing, outputs reset");
+                return;
+            }
 
             if (seconds < DriveSeconds)
             {
                 SetPhase("driving: steering swings left and right, light throttle");
-
-                float steering = SteeringAmplitude * (float)Math.Sin(2 * Math.PI * seconds / SteeringPeriodSeconds);
-                LogSteeringSign(steering);
-                Send(new ControlVariables { steering = steering, aforward = 0.3f });
-            }
-            else if (seconds < DriveSeconds + BrakeSeconds)
-            {
-                SetPhase("braking: steering centred");
-                Send(new ControlVariables { steering = 0f, abackward = 0.5f });
+                LogSteeringSign(command.steering ?? 0f);
             }
             else
             {
-                // Sending nothing lets the channel time out, and ETS2LA resets its outputs.
-                SetPhase("done: sending nothing, outputs reset");
+                SetPhase("braking: steering centred");
             }
+
+            Send(command);
         }
 
         private void Send(ControlVariables variables)

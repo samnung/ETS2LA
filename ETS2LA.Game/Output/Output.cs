@@ -34,6 +34,14 @@ public class GameOutput
     // alone is enough. Steering and pedals go through it when modern is missing.
     private bool MemoryAccessAvailable => legacyAccessor != null;
     private readonly Stopwatch SinceReopenedMemory = Stopwatch.StartNew();
+
+    // The legacy controller has no timestamps like modern does, it keeps applying
+    // the last value it was given. So on macOS we have to take our hands off the
+    // wheel ourselves: when nothing asks for steering / pedals anymore, and when
+    // the app goes away.
+    private bool legacySteeringWritten = false;
+    private bool legacyAccelerationWritten = false;
+    private volatile bool outputsReleased = false;
     #else
     private bool MemoryAccessAvailable => legacyAccessor != null && modernAccessor != null;
     #endif
@@ -78,6 +86,10 @@ public class GameOutput
                 offset += floatSize;
         }
         legacyMapSize = offset;
+
+        #if MACOS
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => ReleaseOutputs();
+        #endif
 
         SinceTriedMemoryAccess.Start();
         TryOpenMemory();
@@ -124,6 +136,43 @@ public class GameOutput
     }
 
     #if MACOS
+    /// <summary>
+    ///  Centres the steering and lets go of every other control, and stops writing
+    ///  for good. Used when the app exits or hits a fatal error, otherwise the game
+    ///  would keep steering with the last value until ETS2LA is started again.
+    /// </summary>
+    public void ReleaseOutputs()
+    {
+        outputsReleased = true;
+
+        // Give a frame that's already underway the time to finish, so it can't
+        // write over the zeros below.
+        Thread.Sleep(50);
+
+        var legacy = legacyAccessor;
+        var modern = modernAccessor;
+        try
+        {
+            if (legacy != null)
+            {
+                foreach (var field in typeof(ControlVariables).GetFields())
+                {
+                    if (field.FieldType == typeof(float?))
+                        WriteFloat(legacy, legacyShmOffsets[field.Name], 0);
+                    else if (field.FieldType == typeof(bool?))
+                        WriteBool(legacy, legacyShmOffsets[field.Name], false);
+                }
+            }
+
+            if (modern != null)
+            {
+                WriteBool(modern, 4, false);
+                WriteBool(modern, 17, false);
+            }
+        }
+        catch (ObjectDisposedException) { }
+    }
+
     private void OpenMemoryMac()
     {
         legacyAccessor = MacSharedMemory.OpenExisting(legacyMapNameMac, legacyMapSize, writable: true);
@@ -323,6 +372,12 @@ public class GameOutput
             // If someone knows how to make the compiler understand that MemoryAccessAvailable ensures
             // that the accessors are not null, then please tell me.
             #if MACOS
+            if (outputsReleased)
+            {
+                tickTimer.Restart();
+                continue;
+            }
+
             if (!MemoryAccessAvailable || legacyAccessor == null)
             #else
             if (!MemoryAccessAvailable || legacyAccessor == null || modernAccessor == null)
@@ -373,6 +428,11 @@ public class GameOutput
                 }
             } catch {}
 
+            #if MACOS
+            bool legacySteeringThisFrame = false;
+            bool legacyAccelerationThisFrame = false;
+            #endif
+
             double time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
             foreach (var kvp in curFrameFloats)
             {
@@ -392,6 +452,7 @@ public class GameOutput
                         // The sign is flipped compared to modern, same as when upstream
                         // last wrote steering to legacy (f0fc3dca).
                         WriteFloat(legacyAccessor, legacyShmOffsets["steering"], -weightedValue);
+                        legacySteeringThisFrame = true;
                         continue;
                     }
                     #endif
@@ -413,6 +474,9 @@ public class GameOutput
                     }
                     else 
                     {
+                        #if MACOS
+                        legacyAccelerationThisFrame = true;
+                        #endif
                         if (weightedValue > 0)
                         {
                             WriteFloat(legacyAccessor, legacyShmOffsets["aforward"], weightedValue);
@@ -432,6 +496,19 @@ public class GameOutput
             }
 
             #if MACOS
+            // Nobody asked for steering / pedals this frame but somebody did last frame
+            // (lane assist got turned off while cruise control is still on for example).
+            // Let go, otherwise the game keeps the last value.
+            if (legacySteeringWritten && !legacySteeringThisFrame)
+                WriteFloat(legacyAccessor, legacyShmOffsets["steering"], 0);
+            if (legacyAccelerationWritten && !legacyAccelerationThisFrame)
+            {
+                WriteFloat(legacyAccessor, legacyShmOffsets["aforward"], 0);
+                WriteFloat(legacyAccessor, legacyShmOffsets["abackward"], 0);
+            }
+            legacySteeringWritten = legacySteeringThisFrame;
+            legacyAccelerationWritten = legacyAccelerationThisFrame;
+
             modernAccessor?.Flush();
             #else
             modernAccessor.Flush();
