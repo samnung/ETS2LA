@@ -10,5 +10,10 @@ if pgrep -x eurotrucks2 >/dev/null || pgrep -x amtrucks >/dev/null; then
     exit 1
 fi
 
+# The helper that plays the game's role in the shared-memory tests.
+# Built for x86_64 so it runs under Rosetta, like the game and its plugins.
+clang -arch x86_64 -O1 -o Mac/Tests/native/shm_writer Mac/Tests/native/shm_writer.c
+export SHM_WRITER="$PWD/Mac/Tests/native/shm_writer"
+
 dotnet tool restore
 dotnet test Mac/Tests "$@"
