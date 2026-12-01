@@ -5,7 +5,11 @@ This folder holds everything that is specific to running ETS2LA on a Mac.
 **This is a private, local fork.** The ETS2LA project does not accept
 agent-written changes, and much of this was written with an AI agent. Never
 push this branch and never open a pull request or issue upstream from it. The
-branch's push address is set to `DISABLED` so an accidental `git push` fails.
+branch's push address is set to `DISABLED` so an accidental `git push` fails,
+a `pre-push` hook refuses every push, and the plugin sources fetched by
+`Mac/plugins/build.sh` and the TruckLib submodule have their push addresses
+disabled too. Those settings live inside `.git` and do not travel with a copy
+of the repository: set them up again if you clone it anywhere else.
 The ETS2LA team does not support this build, so please don't ask them for help
 with it either.
 
@@ -60,7 +64,12 @@ The tests create and remove the same shared memory names the game plugins use
 (`/SCSControls`, for example). Running them while the game is running with the
 plugins installed would cut ETS2LA off from the game until the game is
 restarted. `Mac/test.sh` refuses to start while `eurotrucks2` or `amtrucks` is
-running.
+running. `Mac/plugins/build.sh` and `Mac/plugins/check.sh` refuse for the same
+reason: they load the real plugins, which replace the shared memory.
+
+A test run also empties ETS2LA's log file
+(`~/Library/Application Support/ETS2LA/ets2la.log`), like every start of the
+app does. Copy it first if you want to keep the log of a driving session.
 
 ## Installing the plugins into the game
 

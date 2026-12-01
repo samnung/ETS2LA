@@ -5,6 +5,14 @@
 set -uo pipefail
 
 FOLDER="${1:?usage: Mac/plugins/check.sh <folder>}"
+
+# The plugins replace their shared memory when they are loaded. With the game
+# running and the plugins installed, loading them here would cut ETS2LA off from
+# the game until the game is restarted.
+if pgrep -x eurotrucks2 >/dev/null || pgrep -x amtrucks >/dev/null; then
+    echo "The game is running. Close it first." >&2
+    exit 1
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 HOST="$HERE/.build/host"
 FAILED=0

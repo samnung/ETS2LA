@@ -9,6 +9,14 @@ set -euo pipefail
 
 VERSION="${1:?usage: Mac/plugins/build.sh <game version>, for example 1.62}"
 
+# The plugins replace their shared memory when they are loaded. With the game
+# running and the plugins installed, the checks at the end of this script would cut ETS2LA off from
+# the game until the game is restarted.
+if pgrep -x eurotrucks2 >/dev/null || pgrep -x amtrucks >/dev/null; then
+    echo "The game is running. Close it first." >&2
+    exit 1
+fi
+
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$HERE/.src"
@@ -39,6 +47,8 @@ fetch() {
         git -C "$dir" init -q
         git -C "$dir" remote add origin "$repo"
     fi
+    # These are other people's repositories. Nothing from this fork may be pushed to them.
+    git -C "$dir" remote set-url --push origin DISABLED
 
     git -C "$dir" fetch -q --depth 1 origin "$commit"
     git -C "$dir" checkout -q --force --detach FETCH_HEAD

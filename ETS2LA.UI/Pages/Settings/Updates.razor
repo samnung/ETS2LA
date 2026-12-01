@@ -53,13 +53,17 @@
 
     private void CheckForUpdates()
     {
+        #if MACOS
         // No updates on the macOS build, it's a local fork that's updated with git.
         // Going through the updater logs that once and never contacts a server.
+        // (The check is always true here, it only keeps the compiler from
+        // complaining about the unreachable code below.)
         if (System.OperatingSystem.IsMacOS())
         {
             Updater.Current.CheckForUpdates();
             return;
         }
+        #endif
 
         NotificationHandler.Current.SendNotification(new ETS2LA.Notifications.Notification{
             Id = "ETS2LA.UI.Settings.Updates.CheckingForUpdates",
