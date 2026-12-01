@@ -132,6 +132,10 @@ public class PluginApiClient
             currentOS = OperatingSystem.MacOS;
         #endif
         var latestVersion = plugin.GetLatestCompatibleVersion(appVersion, currentOS);
+        #if MACOS
+            // Plugins that support Linux are accepted too, see MacPluginCompatibility.
+            latestVersion = MacPluginCompatibility.LatestVersionFor(plugin, appVersion);
+        #endif
 
         if (latestVersion == null || string.IsNullOrEmpty(latestVersion.Version))
         {
@@ -162,6 +166,10 @@ public class PluginApiClient
         if (string.IsNullOrEmpty(version))
         {
             var latestVersion = plugin.GetLatestCompatibleVersion(appVersion, currentOS);
+            #if MACOS
+                // Plugins that support Linux are accepted too, see MacPluginCompatibility.
+                latestVersion = MacPluginCompatibility.LatestVersionFor(plugin, appVersion);
+            #endif
             if (latestVersion == null)
             {
                 Log(_("No valid versions found for plugin with ID {0}.", pluginId), NotificationLevel.Warning);
@@ -183,12 +191,21 @@ public class PluginApiClient
                 Log(_("Version {0} not found for plugin with ID {1}.", version, pluginId), NotificationLevel.Warning);
                 return false;
             }
+            #if MACOS
+            if (!MacPluginCompatibility.IsCompatible(plugin, targetVersion, appVersion))
+            #else
             if (!plugin.IsCompatible(targetVersion, appVersion, currentOS))
+            #endif
             {
                 Log(_("Version {0} of plugin with ID {1} is not compatible with the current application version or operating system.", version, pluginId), NotificationLevel.Warning);
                 return false;
             }
         }
+
+        #if MACOS
+        if (!MacPluginCompatibility.IsMarkedForMacOS(targetVersion))
+            Log(MacPluginCompatibility.NotMarkedWarning(plugin.Name), NotificationLevel.Warning);
+        #endif
 
         // Downloading is done from whatever region the user is in
         Region currentRegion = NetworkingSettings.Current.CurrentApiServer?.Name == "China" ? Region.MainlandChina : Region.Global;
