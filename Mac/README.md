@@ -18,21 +18,29 @@ with it either.
 
 ## What works
 
-Stage one covers the app itself and the two game plugins that use the official
-SCS SDK:
+The app itself and the two game plugins that use the official SCS SDK. See
+`Mac/stage-one-results.md` for how each point was checked.
 
-- ETS2LA builds and runs natively on Apple Silicon.
-- It finds Euro Truck Simulator 2 (and American Truck Simulator) in your Steam
-  library.
+- ETS2LA builds and runs natively on Apple Silicon, as a normal Mac app
+  (`/Applications/ETS2LA.app`) with a system window frame and menu bar, or
+  straight from the build folder.
+- It finds Euro Truck Simulator 2 in your Steam library. (American Truck
+  Simulator is wired up the same way but has never been tried.)
 - It installs the telemetry and controller plugins into the game.
 - It reads live telemetry and map data, and can steer, accelerate and brake.
+- Key bindings, with the Accessibility permission.
+- The Visualization tab (map and your truck), with the Visualization Sockets
+  plugin.
+- Quitting in any way (window, Quit, Dock, log out, a signal) releases the
+  truck's controls.
 
 Not supported yet:
 
 - The in-game overlay.
 - Anything that needs `ets2la_plugin`: traffic, traffic lights, the navigation
   route, the game camera, and direct ("modern") input. That plugin reads the
-  game's memory and has no macOS version.
+  game's memory and has no macOS version. The Visualization tab therefore shows
+  no traffic and no traffic lights.
 - Updating from inside the app. The fork is updated with git, see below.
 
 ## Prerequisites
@@ -134,11 +142,29 @@ game files it may remove the plugins; install them again from the app.
 
 ## Permissions
 
-Keyboard bindings use a global keyboard hook, which macOS only allows for apps
-with the **Accessibility** and **Input Monitoring** permissions (System
-Settings, Privacy & Security). Grant them to the program that launches ETS2LA:
-your terminal, Rider or VS Code. Without them ETS2LA still runs, logs one
-warning, and keyboard bindings do nothing.
+macOS asks for two permissions, both in System Settings, Privacy & Security.
+With the installed app the entry is called **ETS2LA**; when you run from the
+build folder (`Mac/run.sh`) it is the program that launched it, your terminal
+or editor.
+
+- **Accessibility**, for key bindings. They use a global keyboard hook, so that
+  keys work while the game has the focus. Without it ETS2LA still runs; a
+  notice in the window names the permission and has a button that opens the
+  list. **Restart ETS2LA after switching it on**: a running instance does not
+  notice. Input Monitoring is not needed.
+- **App Management**, to put the plugins into the game's app bundle. Without
+  it the install fails with a message that names the permission.
+
+Permissions are remembered by the app's signature, so they survive
+`Mac/app.sh` rebuilds (see "The app").
+
+## Plugins that do not list macOS
+
+Plugin authors list the systems a plugin supports, and several plugins only
+list Windows and Linux. This build installs a plugin that supports Linux even
+when macOS is not on its list, and says so when it does. A version that is
+marked for macOS is always preferred. If such a plugin misbehaves, uninstall
+it; the ETS2LA team and the plugin's author do not support this combination.
 
 ## A new game version
 
@@ -195,3 +221,9 @@ commit that; run `git checkout -- ETS2LA.Translations/Localization` first.
 - **Telemetry.** This build never reports usage or crashes to ETS2LA's servers,
   whatever the setting in the app says. It still uses the plugin catalogue.
 - **Updates.** The app never offers or installs updates.
+- **Window.** The system draws the window frame, and the window does not stay
+  on top unless switched on (Settings, Display).
+- **Quitting.** On macOS the process ends inside the window's event loop, so
+  ETS2LA's shutdown runs from a hook on the way out
+  (`ETS2LA.UI/Mac/MacAppLifecycle.cs`) instead of after the window closes.
+- **Plugins.** See "Plugins that do not list macOS".
